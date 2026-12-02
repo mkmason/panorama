@@ -95,6 +95,9 @@
 					<RadioButton id="StatsButton" group="TopNavRadio" class="topnav__button" onactivate="MainMenuHandler.navigateToPage('Stats', 'stats/stats')" onmouseover="UiToolkitAPI.ShowTextTooltip('StatsButton', 'Stats')" onmouseout="UiToolkitAPI.HideTextTooltip()" style="tooltip-position: bottom;">
 						<Image class="topnav__icon" src="file://{images}/stats.svg" textureheight="64" />
 					</RadioButton>
+					<RadioButton id="MinigamesButton" group="TopNavRadio" class="topnav__button" onactivate="MainMenuHandler.navigateToPage('Minigames', 'minigames/minigames')" onmouseover="UiToolkitAPI.ShowTextTooltip('MinigamesButton', 'Minigames')" onmouseout="UiToolkitAPI.HideTextTooltip()" style="tooltip-position: bottom;">
+						<Image class="topnav__icon" src="file://{images}/minigames.svg" textureheight="64" />
+					</RadioButton>
 				</Panel>
                 
 				<Panel class="h-full flow-right h-align-right">
@@ -201,6 +204,9 @@
 									</Button>
 									<Button class="cssmenu__item" onactivate="MainMenuHandler.navigateToPage('Stats', 'stats/stats', false)">
 										<Label class="cssmenu__item-text" text="STATS" />
+									</Button>
+									<Button class="cssmenu__item" onactivate="MainMenuHandler.navigateToPage('Minigames', 'minigames/minigames', false)">
+										<Label class="cssmenu__item-text" text="MINIGAMES" />
 									</Button>
 									<Button class="cssmenu__item" onactivate="MainMenuHandler.openBackgroundSelector()">
 										<Label class="cssmenu__item-text" text="BACKGROUND" />

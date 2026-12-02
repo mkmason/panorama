@@ -29,5 +29,15 @@
 
 		// Added for the main-menu background selector's cat images (cataas.com, no auth; /cat?json=true returns { id, url, mimetype })
 		"cataas.com",
+
+		// Added for the Minigames page's Five Letters guess check (Free Dictionary API, no auth)
+		"api.dictionaryapi.dev",
+
+		// Added for the Minigames page's Trivia (Open Trivia DB, fallback The Trivia API; no auth)
+		"opentdb.com",
+		"the-trivia-api.com",
+
+		// Added for the Minigames page's Chess Puzzle (Lichess puzzle API, no auth)
+		"lichess.org",
 	]
 }

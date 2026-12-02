@@ -50,6 +50,10 @@
 		<Frame class="advice-frame" src="file://{resources}/layout/hud/advice.xml" hittest="false" hittestchildren="false" />
 		<!-- Cat: pure-Panorama HUD element showing a cataas.com cat (still or animated GIF) on a timer (no C++ type) -->
 		<Frame class="cathud-frame" src="file://{resources}/layout/hud/cat.xml" hittest="false" hittestchildren="false" />
+		<!-- Mousepad: pure-Panorama HUD element tracing the observed player's mouse movement (view angles minus turnbinds) -->
+		<Frame class="mousepad-frame" src="file://{resources}/layout/hud/mousepad.xml" hittest="false" hittestchildren="false" />
+		<!-- Crosshair Trail: pure-Panorama full-screen HUD element, a fading line of where the crosshair recently pointed -->
+		<Frame class="crosshairtrail-frame" src="file://{resources}/layout/hud/crosshair-trail.xml" hittest="false" hittestchildren="false" />
         <HudComparisons id="Comparisons" />
         <MomHudSpeedometer id="Speedometer" />
         <MomHudKeypress id="KeyPress"/>

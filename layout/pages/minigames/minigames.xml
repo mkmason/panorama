@@ -1,0 +1,64 @@
+<root>
+	<styles>
+		<include src="file://{resources}/styles/main.scss" />
+	</styles>
+
+	<scripts>
+		<include type="module" src="file://{scripts}/pages/minigames/minigames.ts" />
+	</scripts>
+
+	<!--
+		Minigames page (main menu, like Stats). Two views:
+		 - browse: game cards (built from MINIGAMES in minigames.ts) and a details panel with a Play button
+		 - game: full-width header (Back, title, status) and the stage the selected game builds into
+		Layout root: ONE top-level panel without an id (the id is set by the code that loads the layout).
+	-->
+	<Panel class="mainmenu__page minigames" onload="MinigamesHandler.onLoad()">
+		<Panel class="minigames__header">
+			<Image class="minigames__header-icon" src="file://{images}/minigames.svg" textureheight="40" />
+			<Panel class="minigames__header-text">
+				<Label class="minigames__title" text="Minigames" />
+				<Label id="MinigamesSubtitle" class="minigames__subtitle" text="" />
+			</Panel>
+		</Panel>
+
+		<!-- Browse view -->
+		<Panel id="MinigamesBrowse" class="minigames__body">
+			<Panel class="minigames__list">
+				<Label class="minigames__section" text="DAILY" />
+				<Panel id="MinigamesDaily" class="minigames__grid" />
+				<Label class="minigames__section" text="ARCADE" />
+				<Panel id="MinigamesArcade" class="minigames__grid" />
+			</Panel>
+
+			<Panel id="MinigamesDetail" class="minigames__detail">
+				<Label id="MinigamesDetailTitle" class="minigames__detail-title" text="Pick a game" />
+				<Label id="MinigamesDetailBlurb" class="minigames__detail-blurb" text="" html="true" />
+				<Label id="MinigamesDetailStats" class="minigames__detail-stats" text="" html="true" />
+				<Button id="MinigamesPlay" class="minigames__btn minigames__btn--primary minigames__play" onactivate="MinigamesHandler.playSelected()">
+					<Label class="minigames__btn-text" text="PLAY" />
+				</Button>
+			</Panel>
+		</Panel>
+
+		<!-- Game view -->
+		<Panel id="MinigamesGame" class="minigames__body minigames__game minigames__view--hidden">
+			<Panel class="minigames__gamebar">
+				<Button class="minigames__btn" onactivate="MinigamesHandler.closeGame()">
+					<Label class="minigames__btn-text" text="◀ BACK" />
+				</Button>
+				<Label id="MinigamesGameTitle" class="minigames__gametitle" text="" />
+				<Label id="MinigamesGameStatus" class="minigames__gamestatus" text="" />
+			</Panel>
+			<Panel id="MinigamesStage" class="minigames__stage" />
+			<!-- Result text to copy (there's no clipboard API): read-only, pre-selected -->
+			<Panel id="MinigamesShare" class="minigames__share minigames__view--hidden">
+				<Label class="minigames__share-label" text="Copy your result (Ctrl+C):" />
+				<TextEntry id="MinigamesShareText" class="textentry minigames__share-text" multiline="true" />
+				<Button class="minigames__btn" onactivate="MinigamesHandler.selectShare()">
+					<Label class="minigames__btn-text" text="SELECT" />
+				</Button>
+			</Panel>
+		</Panel>
+	</Panel>
+</root>

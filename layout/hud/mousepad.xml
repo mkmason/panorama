@@ -1,0 +1,21 @@
+<root>
+	<styles>
+		<include src="file://{resources}/styles/main.scss" />
+	</styles>
+
+	<scripts>
+		<include type="module" src="file://{scripts}/hud/mousepad.ts" />
+	</scripts>
+
+	<!--
+		Mousepad HUD element: a 2D virtual mousepad tracing the observed player's mouse movement (view angle changes
+		minus turnbind turning). Pure-Panorama, same Frame pattern as Cat / Jokes: the topmost panel has NO id (loader
+		rule) and fills the frame so the customizer can position the #MousePad child anywhere on screen.
+	-->
+	<Panel class="mousepad-root" hittest="false" hittestchildren="false">
+		<Panel id="MousePad" class="mousepad" enabled="false">
+			<UICanvas id="MousePadCanvas" class="mousepad__canvas" />
+			<Label id="MousePadInfo" class="mousepad__info" text="" />
+		</Panel>
+	</Panel>
+</root>

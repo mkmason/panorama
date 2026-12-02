@@ -1,0 +1,20 @@
+<root>
+	<styles>
+		<include src="file://{resources}/styles/main.scss" />
+	</styles>
+
+	<scripts>
+		<include type="module" src="file://{scripts}/hud/crosshair-trail.ts" />
+	</scripts>
+
+	<!--
+		Crosshair Trail HUD element: a fading line showing where the crosshair pointed over the last moments, projected
+		into the current view. Pure-Panorama, same Frame pattern as Cat / Mousepad (topmost panel has NO id). Full-screen
+		and fixed in place (like the DF HUDs): everything is drawn relative to the screen centre.
+	-->
+	<Panel class="crosshairtrail-root" hittest="false" hittestchildren="false">
+		<Panel id="CrosshairTrail" class="crosshairtrail" enabled="false" hittest="false">
+			<UICanvas id="CrosshairTrailCanvas" class="crosshairtrail__canvas" />
+		</Panel>
+	</Panel>
+</root>

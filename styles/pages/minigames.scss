@@ -1,0 +1,1295 @@
+@use '../config' as *;
+
+// Minigames page (layout/pages/minigames/minigames.xml, scripts/pages/minigames/minigames.ts).
+.minigames {
+	flow-children: down;
+	// Extra right padding keeps content clear of the collapsed right-side drawer handle (same as Stats)
+	padding: 20px 76px 40px 40px;
+
+	&__header {
+		flow-children: right;
+		margin-bottom: 16px;
+	}
+
+	&__header-icon {
+		width: 40px;
+		height: 40px;
+		margin-right: 14px;
+		vertical-align: center;
+	}
+
+	&__header-text {
+		flow-children: down;
+		vertical-align: center;
+	}
+
+	&__title {
+		font-family: $font-primary;
+		font-size: 36px;
+		font-weight: bold;
+		color: #ffffff;
+	}
+
+	&__subtitle {
+		font-size: 14px;
+		color: #8a93a0;
+	}
+
+	&__body {
+		width: 100%;
+		height: fill-parent-flow(1);
+		flow-children: right;
+	}
+
+	&__list {
+		width: fill-parent-flow(1);
+		height: 100%;
+		flow-children: down;
+		overflow: squish scroll;
+		margin-right: 16px;
+	}
+
+	&__section {
+		font-size: 13px;
+		font-weight: bold;
+		letter-spacing: 2px;
+		color: #8a93a0;
+		margin: 6px 0 8px 2px;
+	}
+
+	&__grid {
+		width: 100%;
+		flow-children: right-wrap;
+		margin-bottom: 12px;
+	}
+
+	&__card {
+		width: 260px;
+		height: 108px;
+		margin: 0 10px 10px 0;
+		padding: 12px 14px;
+		flow-children: down;
+		background-color: rgba(28, 33, 40, 0.92);
+		border: 1px solid rgba(255, 255, 255, 0.06);
+		border-radius: 6px;
+		transition:
+			background-color 0.12s ease-in-out,
+			border 0.12s ease-in-out;
+
+		&:hover {
+			background-color: rgba(40, 48, 58, 0.95);
+		}
+
+		&--selected {
+			border: 1px solid rgba(111, 224, 208, 0.8);
+		}
+	}
+
+	&__card-top {
+		width: 100%;
+		flow-children: right;
+		margin-bottom: 6px;
+	}
+
+	&__card-name {
+		width: fill-parent-flow(1);
+		font-size: 18px;
+		font-weight: bold;
+		color: #ffffff;
+	}
+
+	&__badge {
+		font-size: 10px;
+		font-weight: bold;
+		padding: 2px 6px;
+		border-radius: 3px;
+		vertical-align: center;
+
+		&--planned {
+			color: #d4a84a;
+			background-color: rgba(212, 168, 74, 0.15);
+		}
+
+		&--playable {
+			color: #6fe0d0;
+			background-color: rgba(111, 224, 208, 0.15);
+		}
+	}
+
+	&__card-tagline {
+		width: 100%;
+		font-size: 13px;
+		color: #c8ced6;
+	}
+
+	&__card-source {
+		vertical-align: bottom;
+		font-size: 11px;
+		color: #6b7480;
+	}
+
+	&__detail {
+		width: 420px;
+		height: 100%;
+		flow-children: down;
+		padding: 16px 18px;
+		background-color: rgba(20, 24, 30, 0.92);
+		border-radius: 6px;
+	}
+
+	&__detail-title {
+		font-size: 24px;
+		font-weight: bold;
+		color: #ffffff;
+		margin-bottom: 8px;
+	}
+
+	&__detail-blurb {
+		width: 100%;
+		font-size: 14px;
+		color: #c8ced6;
+	}
+
+	&__stage {
+		width: 100%;
+		height: fill-parent-flow(1);
+		margin-top: 12px;
+	}
+}
+
+// --- Views / shared controls ----------------------------------------------------------------------------------
+
+.minigames__view--hidden {
+	visibility: collapse;
+}
+
+.minigames__detail-stats {
+	width: 100%;
+	margin-top: 12px;
+	font-size: 14px;
+	color: #6fe0d0;
+}
+
+.minigames__play {
+	margin-top: 16px;
+	horizontal-align: left;
+}
+
+.minigames__btn {
+	padding: 8px 16px;
+	margin-right: 8px;
+	background-color: #232a33;
+	border: 1px solid rgba(255, 255, 255, 0.06);
+	border-radius: 5px;
+	// No vertical-align here: inside flow-down / right-wrap parents it offsets buttons (PLAY floated mid-panel,
+	// Tier Guess rows overlapped). Rows that want it set it below.
+	transition: background-color 0.1s ease-in-out;
+
+	&:hover {
+		background-color: #2e3743;
+	}
+
+	&--primary {
+		background-color: #1c3b38;
+		border: 1px solid #2a5f58;
+
+		&:hover {
+			background-color: #24504b;
+		}
+	}
+
+	&--active {
+		border: 1px solid rgba(111, 224, 208, 0.9);
+	}
+}
+
+.minigames__toolbar .minigames__btn,
+.minigames__gamebar .minigames__btn,
+.minigames__share .minigames__btn,
+.mg__inputrow .minigames__btn {
+	vertical-align: center;
+}
+
+.minigames__btn-text {
+	font-size: 14px;
+	font-weight: bold;
+	color: #ffffff;
+	horizontal-align: center;
+}
+
+.minigames__game {
+	flow-children: down;
+}
+
+.minigames__gamebar {
+	width: 100%;
+	flow-children: right;
+	margin-bottom: 10px;
+}
+
+.minigames__gametitle {
+	font-size: 24px;
+	font-weight: bold;
+	color: #ffffff;
+	vertical-align: center;
+	margin: 0 16px 0 8px;
+}
+
+.minigames__gamestatus {
+	width: fill-parent-flow(1);
+	font-size: 15px;
+	color: #c8ced6;
+	vertical-align: center;
+}
+
+.minigames__game .minigames__stage {
+	margin-top: 0;
+	height: fill-parent-flow(1);
+	background-color: rgba(20, 24, 30, 0.85);
+	border-radius: 6px;
+	padding: 12px;
+}
+
+.minigames__toolbar {
+	width: 100%;
+	flow-children: right;
+	margin-bottom: 10px;
+}
+
+.minigames__hint {
+	font-size: 12px;
+	color: #6b7480;
+	vertical-align: center;
+	margin-left: 8px;
+}
+
+.minigames__share {
+	width: 100%;
+	flow-children: right;
+	margin-top: 10px;
+}
+
+.minigames__share-label {
+	font-size: 13px;
+	color: #8a93a0;
+	vertical-align: center;
+	margin-right: 10px;
+}
+
+.minigames__share-text {
+	width: fill-parent-flow(1);
+	height: 36px;
+	margin-right: 8px;
+}
+
+// --- Reaction Test ---------------------------------------------------------------------------------------------
+
+.rx {
+	width: 100%;
+	height: 100%;
+	flow-children: down;
+
+	&__area {
+		width: 100%;
+		height: fill-parent-flow(1);
+		border-radius: 6px;
+		background-color: rgba(0, 0, 0, 0.2);
+	}
+
+	&__pad {
+		width: 100%;
+		height: 100%;
+		border-radius: 6px;
+		background-color: #2b6cb0;
+
+		&--waiting {
+			background-color: #b83232;
+		}
+
+		&--go {
+			background-color: #2f9e55;
+		}
+
+		&--early {
+			background-color: #9c6a1c;
+		}
+
+		&--done {
+			background-color: #1c3b38;
+		}
+	}
+
+	&__padtext {
+		horizontal-align: center;
+		vertical-align: center;
+		text-align: center;
+		font-size: 32px;
+		font-weight: bold;
+		color: #ffffff;
+	}
+
+	&__start {
+		horizontal-align: center;
+		vertical-align: center;
+	}
+
+	&__target {
+		width: 64px;
+		height: 64px;
+		border-radius: 50%;
+		background-color: #e05a3a;
+		border: 4px solid #ffffff;
+
+		&:hover {
+			background-color: #ff7350;
+		}
+	}
+
+	&__result {
+		horizontal-align: center;
+		vertical-align: center;
+		flow-children: down;
+	}
+
+	&__result-text {
+		font-size: 28px;
+		font-weight: bold;
+		color: #ffffff;
+		horizontal-align: center;
+		margin-bottom: 16px;
+	}
+}
+
+// --- Minesweeper -----------------------------------------------------------------------------------------------
+
+.ms {
+	width: 100%;
+	height: 100%;
+	flow-children: down;
+
+	&__counter {
+		font-size: 16px;
+		font-weight: bold;
+		color: #ffffff;
+		vertical-align: center;
+		margin-left: 16px;
+	}
+
+	&__host {
+		width: 100%;
+		height: fill-parent-flow(1);
+	}
+
+	&__board {
+		horizontal-align: center;
+		vertical-align: center;
+		flow-children: down;
+	}
+
+	&__row {
+		flow-children: right;
+	}
+
+	&__cell {
+		width: 28px;
+		height: 28px;
+		background-color: #4a5463;
+		border: 1px solid #2a313b;
+
+		&:hover {
+			background-color: #5b6778;
+		}
+
+		&--revealed,
+		&--revealed:hover {
+			background-color: #1e242c;
+		}
+
+		&--flag {
+			background-color: #9c6a1c;
+		}
+
+		&--boom,
+		&--boom:hover {
+			background-color: #b83232;
+		}
+
+		&--wrongflag {
+			background-color: #5a2a2a;
+		}
+
+		&--n1 .ms__num {
+			color: #4aa3ff;
+		}
+		&--n2 .ms__num {
+			color: #4cc46c;
+		}
+		&--n3 .ms__num {
+			color: #ff5a5a;
+		}
+		&--n4 .ms__num {
+			color: #b37bff;
+		}
+		&--n5 .ms__num {
+			color: #ffa24a;
+		}
+		&--n6 .ms__num {
+			color: #3fd1c8;
+		}
+		&--n7 .ms__num {
+			color: #e0e0e0;
+		}
+		&--n8 .ms__num {
+			color: #9aa3ad;
+		}
+	}
+
+	&__num {
+		horizontal-align: center;
+		vertical-align: center;
+		font-size: 16px;
+		font-weight: bold;
+		color: #ffffff;
+	}
+}
+
+// --- Map Guess -------------------------------------------------------------------------------------------------
+
+.mg {
+	width: 100%;
+	height: 100%;
+	flow-children: down;
+
+	&__body {
+		width: 100%;
+		height: fill-parent-flow(1);
+		flow-children: right;
+	}
+
+	// Fixed size (set in script); clips the zoomed screenshot
+	&__view {
+		overflow: clip;
+		border-radius: 6px;
+		background-color: #000000;
+		margin-right: 16px;
+	}
+
+	&__img {
+		width: 100%;
+		height: 100%;
+	}
+
+	&__side {
+		width: fill-parent-flow(1);
+		height: 100%;
+		flow-children: down;
+	}
+
+	&__inputrow {
+		width: 100%;
+		flow-children: right;
+		margin-bottom: 6px;
+	}
+
+	&__entry {
+		width: fill-parent-flow(1);
+		margin-right: 8px;
+	}
+
+	&__suggestions {
+		width: 100%;
+		flow-children: down;
+		margin-bottom: 10px;
+	}
+
+	&__suggestion {
+		width: 100%;
+		margin: 0 0 3px 0;
+		padding: 5px 10px;
+
+		.minigames__btn-text {
+			horizontal-align: left;
+			font-weight: normal;
+		}
+	}
+
+	&__guesses {
+		width: 100%;
+		flow-children: down;
+	}
+
+	&__guess {
+		width: 100%;
+		padding: 5px 10px;
+		margin-bottom: 3px;
+		border-radius: 4px;
+
+		&--wrong {
+			background-color: rgba(184, 50, 50, 0.35);
+		}
+
+		&--right {
+			background-color: rgba(47, 158, 85, 0.45);
+		}
+	}
+
+	&__guess-text {
+		font-size: 15px;
+		color: #ffffff;
+	}
+
+	&__end {
+		width: 100%;
+		flow-children: down;
+		margin-top: 12px;
+	}
+
+	&__end-title {
+		font-size: 24px;
+		font-weight: bold;
+		color: #ffffff;
+	}
+
+	&__end-name {
+		font-size: 20px;
+		color: #6fe0d0;
+		margin: 4px 0;
+	}
+
+	&__end-info {
+		font-size: 14px;
+		color: #c8ced6;
+		margin-bottom: 4px;
+	}
+}
+
+// --- Higher or Lower -------------------------------------------------------------------------------------------
+
+.hl {
+	width: 100%;
+	height: 100%;
+	flow-children: down;
+
+	&__arena {
+		width: 100%;
+		height: fill-parent-flow(1);
+		flow-children: right;
+	}
+
+	&__side {
+		width: fill-parent-flow(1);
+		height: 100%;
+		border-radius: 6px;
+		overflow: clip;
+		border: 3px solid rgba(255, 255, 255, 0);
+
+		&--right {
+			border: 3px solid #2f9e55;
+		}
+
+		&--wrong {
+			border: 3px solid #b83232;
+		}
+	}
+
+	&__img {
+		width: 100%;
+		height: 100%;
+	}
+
+	&__shade {
+		width: 100%;
+		height: 100%;
+		flow-children: down;
+		background-color: gradient(linear, 0% 0%, 0% 100%, from(rgba(0, 0, 0, 0.15)), to(rgba(0, 0, 0, 0.8)));
+		padding: 24px;
+	}
+
+	&__name {
+		horizontal-align: center;
+		margin-top: 40px;
+		font-size: 28px;
+		font-weight: bold;
+		color: #ffffff;
+		text-shadow: 0px 2px 4px 2 rgba(0, 0, 0, 0.9);
+	}
+
+	&__value {
+		horizontal-align: center;
+		margin-top: 16px;
+		font-size: 64px;
+		font-weight: bold;
+		color: #ffd75e;
+		text-shadow: 0px 2px 4px 2 rgba(0, 0, 0, 0.9);
+	}
+
+	&__unit {
+		horizontal-align: center;
+		font-size: 16px;
+		color: #e0e4ea;
+	}
+
+	&__buttons {
+		horizontal-align: center;
+		flow-children: down;
+		margin-top: 24px;
+	}
+
+	&__btn {
+		horizontal-align: center;
+		width: 200px;
+		margin: 0 0 10px 0;
+		padding: 12px 16px;
+	}
+
+	&__vs {
+		vertical-align: center;
+		margin: 0 14px;
+		font-size: 28px;
+		font-weight: bold;
+		color: #ffffff;
+	}
+}
+
+// --- Tier Guess ------------------------------------------------------------------------------------------------
+
+.tg {
+	width: 100%;
+	height: 100%;
+	flow-children: down;
+
+	&__body {
+		width: 100%;
+		height: fill-parent-flow(1);
+		flow-children: right;
+	}
+
+	&__view {
+		width: fill-parent-flow(1);
+		height: 100%;
+		border-radius: 6px;
+		background-color: #000000;
+		margin-right: 16px;
+	}
+
+	&__img {
+		width: 100%;
+		height: 100%;
+	}
+
+	&__side {
+		width: 360px;
+		height: 100%;
+		flow-children: down;
+	}
+
+	&__name {
+		font-size: 22px;
+		font-weight: bold;
+		color: #ffffff;
+	}
+
+	&__mode {
+		font-size: 15px;
+		color: #8a93a0;
+		margin-bottom: 14px;
+	}
+
+	&__pad {
+		width: 100%;
+		flow-children: right-wrap;
+		margin-bottom: 10px;
+	}
+
+	&__tier {
+		width: 60px;
+		height: 48px;
+		margin: 0 8px 8px 0;
+		padding: 0;
+
+		.minigames__btn-text {
+			vertical-align: center;
+			font-size: 20px;
+		}
+
+		&--answer {
+			background-color: #2f9e55;
+		}
+	}
+
+	&__feedback {
+		font-size: 17px;
+		color: #ff8a7a;
+		margin-bottom: 10px;
+
+		&--good {
+			color: #6fe0d0;
+		}
+	}
+
+	&__summary {
+		width: 100%;
+		flow-children: down;
+		margin-top: 12px;
+	}
+
+	&__sum-title {
+		font-size: 20px;
+		font-weight: bold;
+		color: #ffffff;
+		margin-bottom: 6px;
+	}
+
+	&__sum-row {
+		font-size: 13px;
+		color: #c8ced6;
+		margin-bottom: 2px;
+	}
+}
+
+// --- Five Letters ----------------------------------------------------------------------------------------------
+
+.fl {
+	width: 100%;
+	height: 100%;
+	flow-children: down;
+
+	&__body {
+		horizontal-align: center;
+		flow-children: down;
+	}
+
+	&__grid {
+		horizontal-align: center;
+		flow-children: down;
+		margin-bottom: 12px;
+	}
+
+	&__row {
+		flow-children: right;
+	}
+
+	&__tile {
+		width: 58px;
+		height: 58px;
+		margin: 3px;
+		border: 2px solid #3a424e;
+		border-radius: 3px;
+
+		&--filled {
+			border: 2px solid #6b7480;
+		}
+
+		&--correct {
+			background-color: #3f8f4f;
+			border: 2px solid #3f8f4f;
+		}
+
+		&--present {
+			background-color: #b59a3a;
+			border: 2px solid #b59a3a;
+		}
+
+		&--absent {
+			background-color: #2c323b;
+			border: 2px solid #2c323b;
+		}
+	}
+
+	&__letter {
+		horizontal-align: center;
+		vertical-align: center;
+		font-size: 30px;
+		font-weight: bold;
+		color: #ffffff;
+	}
+
+	&__entry {
+		horizontal-align: center;
+		width: 320px;
+		margin-bottom: 12px;
+	}
+
+	&__keyboard {
+		horizontal-align: center;
+		flow-children: down;
+	}
+
+	&__keyrow {
+		horizontal-align: center;
+		flow-children: right;
+		margin-bottom: 6px;
+	}
+
+	&__key {
+		width: 44px;
+		height: 52px;
+		margin: 0 3px;
+		padding: 0;
+		background-color: #4a5463;
+
+		.minigames__btn-text {
+			vertical-align: center;
+			font-size: 17px;
+		}
+
+		&--wide {
+			width: 76px;
+
+			.minigames__btn-text {
+				font-size: 13px;
+			}
+		}
+
+		&--correct {
+			background-color: #3f8f4f;
+		}
+
+		&--present {
+			background-color: #b59a3a;
+		}
+
+		&--absent {
+			background-color: #22272e;
+		}
+	}
+
+	&__end {
+		horizontal-align: center;
+		flow-children: down;
+		margin-top: 10px;
+	}
+
+	&__end-title {
+		horizontal-align: center;
+		font-size: 24px;
+		font-weight: bold;
+		color: #ffffff;
+	}
+
+	&__end-info {
+		horizontal-align: center;
+		font-size: 14px;
+		color: #c8ced6;
+		margin-top: 4px;
+	}
+
+	.minigames__btn--primary {
+		horizontal-align: center;
+		margin-top: 8px;
+	}
+}
+
+// --- Sudoku ----------------------------------------------------------------------------------------------------
+
+.sd {
+	width: 100%;
+	height: 100%;
+	flow-children: down;
+
+	&__body {
+		horizontal-align: center;
+		flow-children: right;
+	}
+
+	&__grid {
+		flow-children: down;
+		border: 3px solid #8a93a0;
+		margin-right: 24px;
+	}
+
+	&__row {
+		flow-children: right;
+	}
+
+	&__cell {
+		width: 64px;
+		height: 64px;
+		background-color: #1e242c;
+		border-right: 1px solid #3a424e;
+		border-bottom: 1px solid #3a424e;
+
+		&:hover {
+			background-color: #28303a;
+		}
+
+		&--boxright {
+			border-right: 3px solid #8a93a0;
+		}
+
+		&--boxbottom {
+			border-bottom: 3px solid #8a93a0;
+		}
+
+		&--peer {
+			background-color: #232c37;
+		}
+
+		&--same {
+			background-color: #2a3f45;
+		}
+
+		&--selected,
+		&--selected:hover {
+			background-color: #1c4a44;
+		}
+
+		&--given .sd__digit {
+			color: #ffffff;
+		}
+
+		&--conflict .sd__digit {
+			color: #ff6a5a;
+		}
+
+		&--notes .sd__digit {
+			font-size: 12px;
+			font-weight: normal;
+			color: #8a93a0;
+			text-align: center;
+		}
+	}
+
+	&__digit {
+		horizontal-align: center;
+		vertical-align: center;
+		font-size: 30px;
+		font-weight: bold;
+		color: #6fe0d0;
+	}
+
+	&__side {
+		flow-children: down;
+		width: 260px;
+	}
+
+	&__pad {
+		width: 100%;
+		flow-children: right-wrap;
+		margin-bottom: 10px;
+	}
+
+	&__num {
+		width: 74px;
+		height: 64px;
+		margin: 0 8px 8px 0;
+		padding: 0;
+
+		.minigames__btn-text {
+			vertical-align: center;
+			font-size: 26px;
+		}
+	}
+
+	&__tools {
+		width: 100%;
+		flow-children: down;
+
+		.minigames__btn {
+			width: 238px;
+			margin-bottom: 8px;
+		}
+	}
+}
+
+// --- Trivia ----------------------------------------------------------------------------------------------------
+
+.tv {
+	width: 100%;
+	height: 100%;
+	flow-children: down;
+
+	&__card {
+		width: 900px;
+		horizontal-align: center;
+		margin-top: 20px;
+		flow-children: down;
+		padding: 24px 28px;
+		background-color: rgba(28, 33, 40, 0.95);
+		border-radius: 8px;
+	}
+
+	&__meta {
+		font-size: 13px;
+		color: #8a93a0;
+		margin-bottom: 8px;
+	}
+
+	&__question {
+		width: 100%;
+		font-size: 24px;
+		font-weight: bold;
+		color: #ffffff;
+		margin-bottom: 16px;
+	}
+
+	&__timer {
+		width: 100%;
+		height: 6px;
+		background-color: #2c323b;
+		border-radius: 3px;
+		margin-bottom: 16px;
+	}
+
+	&__timer-fill {
+		width: 100%;
+		height: 100%;
+		background-color: #6fe0d0;
+		border-radius: 3px;
+
+		&--low {
+			background-color: #ff6a5a;
+		}
+	}
+
+	&__answers {
+		width: 100%;
+		flow-children: down;
+	}
+
+	&__answer {
+		width: 100%;
+		margin: 0 0 8px 0;
+		padding: 12px 16px;
+
+		.minigames__btn-text {
+			horizontal-align: left;
+			font-size: 17px;
+			font-weight: normal;
+		}
+
+		&--correct,
+		&--correct:hover {
+			background-color: #2f7a45;
+			border: 1px solid #4cc46c;
+		}
+
+		&--wrong,
+		&--wrong:hover {
+			background-color: #7a2f2f;
+			border: 1px solid #ff6a5a;
+		}
+	}
+
+	&__footer {
+		width: 100%;
+		flow-children: right;
+		margin-top: 8px;
+
+		.minigames__btn {
+			vertical-align: center;
+		}
+	}
+
+	&__result {
+		width: fill-parent-flow(1);
+		vertical-align: center;
+		font-size: 18px;
+		font-weight: bold;
+		color: #ff8a7a;
+
+		&--good {
+			color: #6fe0d0;
+		}
+	}
+}
+
+// --- High Card -------------------------------------------------------------------------------------------------
+
+.hc {
+	width: 100%;
+	height: 100%;
+	flow-children: down;
+
+	&__history {
+		horizontal-align: center;
+		height: 100px;
+		flow-children: right;
+		margin-bottom: 12px;
+	}
+
+	&__table {
+		horizontal-align: center;
+		height: 330px;
+	}
+
+	&__card {
+		background-color: #f4f1ea;
+		border-radius: 8px;
+
+		&--big {
+			width: 226px;
+			height: 314px;
+		}
+
+		&--small {
+			width: 68px;
+			height: 94px;
+			margin: 0 4px;
+			opacity: 0.8;
+		}
+	}
+
+	&__cardimg {
+		width: 100%;
+		height: 100%;
+	}
+
+	&__cardtext {
+		horizontal-align: center;
+		vertical-align: center;
+		font-size: 40px;
+		font-weight: bold;
+		color: #1e242c;
+
+		&--red {
+			color: #c0392b;
+		}
+	}
+
+	&__card--small .hc__cardtext {
+		font-size: 18px;
+	}
+
+	&__pot {
+		horizontal-align: center;
+		margin-top: 8px;
+		font-size: 32px;
+		font-weight: bold;
+		color: #ffd75e;
+	}
+
+	&__info {
+		horizontal-align: center;
+		font-size: 14px;
+		color: #8a93a0;
+		margin-bottom: 14px;
+	}
+
+	&__controls {
+		horizontal-align: center;
+		flow-children: right;
+	}
+
+	&__btn {
+		width: 180px;
+		padding: 12px 16px;
+		margin: 0 6px;
+	}
+}
+
+// --- Chess Puzzle ----------------------------------------------------------------------------------------------
+
+.cz {
+	width: 100%;
+	height: 100%;
+	flow-children: down;
+
+	&__body {
+		horizontal-align: center;
+		flow-children: right;
+	}
+
+	&__board {
+		flow-children: down;
+		border: 3px solid #3a424e;
+		margin-right: 24px;
+	}
+
+	&__row {
+		flow-children: right;
+	}
+
+	&__sq {
+		width: 76px;
+		height: 76px;
+		background-color: #e9dcc0;
+
+		&--dark {
+			background-color: #a7835e;
+		}
+
+		&--last {
+			background-color: #cfd27a;
+		}
+
+		&--dark.cz__sq--last {
+			background-color: #a9a94e;
+		}
+
+		&--selected,
+		&--dark.cz__sq--selected {
+			background-color: #6fbf9f;
+		}
+
+		&--target {
+			box-shadow: inset 0px 0px 0px 5px rgba(47, 120, 90, 0.85);
+		}
+
+		&--check,
+		&--dark.cz__sq--check {
+			background-color: #d9534f;
+		}
+
+		&:hover {
+			brightness: 1.1;
+		}
+	}
+
+	&__piece {
+		horizontal-align: center;
+		vertical-align: center;
+		font-size: 54px;
+		font-weight: bold;
+
+		&--white {
+			color: #ffffff;
+			text-shadow: 0px 0px 3px 2 rgba(0, 0, 0, 0.9);
+		}
+
+		&--black {
+			color: #15181d;
+			text-shadow: 0px 0px 2px 1 rgba(255, 255, 255, 0.35);
+		}
+	}
+
+	&__side {
+		width: 320px;
+		flow-children: down;
+	}
+
+	&__info {
+		width: 100%;
+		font-size: 16px;
+		color: #c8ced6;
+		margin-bottom: 14px;
+	}
+
+	&__feedback {
+		width: 100%;
+		font-size: 22px;
+		font-weight: bold;
+		color: #ff8a7a;
+		margin-bottom: 14px;
+
+		&--good {
+			color: #6fe0d0;
+		}
+	}
+
+	&__actions {
+		width: 100%;
+		flow-children: down;
+
+		.minigames__btn {
+			horizontal-align: left;
+			margin-top: 10px;
+		}
+	}
+
+	&__themes {
+		width: 100%;
+		font-size: 13px;
+		color: #8a93a0;
+	}
+}

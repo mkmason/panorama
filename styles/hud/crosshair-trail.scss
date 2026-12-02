@@ -1,0 +1,16 @@
+// Crosshair Trail HUD element (layout/hud/crosshair-trail.xml, scripts/hud/crosshair-trail.ts).
+// Everything is full-screen: the trail is projected around the screen centre (the crosshair).
+.crosshairtrail-frame,
+.crosshairtrail-root,
+.crosshairtrail,
+.crosshairtrail__canvas {
+	width: 100%;
+	height: 100%;
+}
+
+.crosshairtrail {
+	// Pure-Panorama panel: the customizer toggles it via panel.enabled, which does nothing visually on its own
+	&:disabled {
+		visibility: collapse;
+	}
+}
