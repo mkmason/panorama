@@ -1,17 +1,19 @@
-import { exposeToPanelContext, PanelHandler } from 'util/module-helpers';
+import { exposeToPanelContext, OnPanelLoad, PanelHandler } from 'util/module-helpers';
+import { formatTimeAgoString } from 'util/dates';
 import {
 	LeaderboardListType,
 	LeaderboardRecord,
 	LeaderboardRecordsFilter,
 	LeaderboardStatusType,
 	LeaderboardType,
-	LEADERBOARD_RECORDS_PER_PAGE
+	LEADERBOARD_RECORDS_PER_PAGE,
+	getUserMapDataTrack
 } from 'common/leaderboard';
 import { TrackType } from 'common/web/enums/track-type.enum';
 import { Style } from 'common/web/enums/style.enum';
 import { Gamemode } from 'common/web/enums/gamemode.enum';
 import { CompletionGroup } from 'common/web/enums/completion-group.enum';
-import { getRankGroupEnds, getCompletionGroup } from 'common/web/consts/rank-groups.const';
+import { getRankGroupEnds, getCompletionGroup, RANK_GROUP_COUNT } from 'common/web/consts/rank-groups.const';
 
 // Keep in sync with entry.scss (new / Classic row heights)
 const ENTRY_HEIGHT = 32;
@@ -39,36 +41,19 @@ const CLASSIC_ROWS = 10;
 type ClassicTab = 'global' | 'local' | 'lobby';
 type ClassicSubtype = 'top10' | 'around' | 'friends';
 
-/** "just now" / "5 minutes ago" / "3 weeks ago" for a unix-seconds run date (the Classic Date column). */
-function formatRunAge(date: string | number): string {
-	const seconds = Number(date);
-	if (!seconds) return '';
-	const diff = Math.max(0, Date.now() / 1000 - seconds);
-	const units: [number, string][] = [
-		[365 * 24 * 3600, 'year'],
-		[30 * 24 * 3600, 'month'],
-		[7 * 24 * 3600, 'week'],
-		[24 * 3600, 'day'],
-		[3600, 'hour'],
-		[60, 'minute']
-	];
-	for (const [size, name] of units) {
-		const n = Math.floor(diff / size);
-		if (n >= 1) return `${n} ${name}${n === 1 ? '' : 's'} ago`;
-	}
-	return 'just now';
-}
-
 // Offsets for the group pills
 const GROUP_BORDER_LEFT_ALIGN = -10;
 const GROUP_BORDER_TOP_ALIGN = -13;
+
+// A pill marks the end of every group (except WR). Numbered groups + Top10
+const MAX_GROUP_PILLS = RANK_GROUP_COUNT + 1;
 
 // Show the loading spinner if the request takes longer than this in seconds
 const LOADING_SPINNER_DELAY = 0.2;
 
 exposeToPanelContext({ LeaderboardListType, LeaderboardType, LeaderboardRecordsFilter });
 @PanelHandler({ exposeToPanel: true })
-export class LeaderboardsHandler {
+export class LeaderboardsHandler implements OnPanelLoad {
 	selectedTimesList: LeaderboardListType;
 	selectedGlobalListType: LeaderboardType;
 	selectedLocalListType: LeaderboardType;
@@ -169,6 +154,15 @@ export class LeaderboardsHandler {
 	private classicTrackKeys: string[] = [];
 	private onClassicTrackPicked: ((key: string) => void) | null = null;
 
+	private lastRequestedPbTime: number | null = null;
+
+	private readonly entries: LeaderboardEntry[] = [];
+	private readonly entryGroupClasses = new Map<LeaderboardEntry, string>();
+
+	private readonly groupPills: GroupPill[] = [];
+	/** How many of {@link groupPills} the current page shows, from the front. */
+	private shownGroupPills = 0;
+
 	constructor() {
 		this.applyStyleSetting();
 		$.RegisterForUnhandledEvent('LeaderboardsStyleChanged', () => {
@@ -183,13 +177,20 @@ export class LeaderboardsHandler {
 		// Saved replays are read off disk asynchronously (CLeaderboards::AsyncGetLocalMapRuns), and
 		// finish loading after we've already requested the page on map load. The engine signals that
 		// via Leaderboards_LocalRunsLoaded -- it never re-fires LeaderboardRecords_Loaded -- so
-		// re-request the page ourselves when it fires while local-only.
+		// re-request the page ourselves when it fires while on saved replays tab.
 		$.RegisterEventHandler('Leaderboards_LocalRunsLoaded', this.panels.cp, () => {
-			if (this.localOnly) this.updateLeaderboards();
+			if (this.state.filter === LeaderboardRecordsFilter.SAVED_REPLAYS) this.updateLeaderboards();
 		});
 
-		$.RegisterForUnhandledEvent('EndOfRun_Result_RunUpload', () => {
-			this.updateLeaderboards();
+		// Online records only change when the uploaded run beat the PB of the track being shown.
+		// Saved replays are refreshed by Leaderboards_LocalRunsLoaded above instead.
+		$.RegisterForUnhandledEvent('EndOfRun_Result_RunUpload', (uploaded) => {
+			if (
+				uploaded &&
+				this.state.filter !== LeaderboardRecordsFilter.SAVED_REPLAYS &&
+				this.getCachedPbTime() !== this.lastRequestedPbTime
+			)
+				this.updateLeaderboards();
 		});
 
 		// The engine builds the lobby filter from the lobby's members at request time
@@ -450,6 +451,26 @@ export class LeaderboardsHandler {
 		this.updateClassicSubtypesVisibility();
 	}
 
+	onPanelLoad() {
+		// Created here rather than in the constructor, otherwise leaderboards break when running panorama_reload
+
+		// Create all panels for leaderboard entries, they are reused on every update
+		for (let i = 0; i < LEADERBOARD_RECORDS_PER_PAGE; i++) {
+			const entry = $.CreatePanel('LeaderboardEntry', this.panels.timesList, '');
+			entry.visible = false;
+			this.entries.push(entry);
+		}
+
+		// Create all panels for group pills, they are reused on every update
+		for (let i = 0; i < MAX_GROUP_PILLS; i++) {
+			const pill = $.CreatePanel('GroupPill', this.panels.groupPillsLayer, '', {
+				class: 'group-pill group-pill--leaderboards-pill group-pill--solid'
+			});
+			pill.visible = false;
+			this.groupPills.push(pill);
+		}
+	}
+
 	setMapID(mapID: number) {
 		this.state.mapID = mapID;
 		this.resetPage();
@@ -587,6 +608,8 @@ export class LeaderboardsHandler {
 		this.loaded = null;
 		this.beginLoading();
 
+		this.lastRequestedPbTime = this.getCachedPbTime();
+
 		const token = this.panels.cp.getLeaderboardRecords(
 			this.state.mapID,
 			this.state.gamemode,
@@ -622,6 +645,22 @@ export class LeaderboardsHandler {
 		this.updateLeaderboardsWithToken(token);
 	}
 
+	/** The local user's cached PB time for the shown map/gamemode/track/style, or null if they have none. */
+	private getCachedPbTime(): number | null {
+		const { mapID, gamemode, trackType, trackNum, style } = this.state;
+		if (!mapID) return null;
+
+		const userTrack = getUserMapDataTrack(
+			MapCacheAPI.GetMapData(mapID)?.userData,
+			gamemode,
+			trackType,
+			trackNum,
+			style
+		);
+
+		return userTrack?.completed ? userTrack.time : null;
+	}
+
 	/**
 	 * Drop the shown records while there's no track to request them for, e.g. while a newly
 	 * selected map's tracks are still loading. Shows the spinner for TIMES_LOADING, else the empty
@@ -630,8 +669,9 @@ export class LeaderboardsHandler {
 	clearRecords(status: LeaderboardStatusType) {
 		this.pendingRequestToken = null;
 		this.loaded = null;
-		this.panels.timesList.RemoveAndDeleteChildren();
-		this.panels.groupPillsLayer.RemoveAndDeleteChildren();
+		this.entries.forEach((entry) => (entry.visible = false));
+		this.groupPills.forEach((pill) => (pill.visible = false));
+		this.shownGroupPills = 0;
 
 		if (status === LeaderboardStatusType.TIMES_LOADING) {
 			this.beginLoading();
@@ -712,24 +752,31 @@ export class LeaderboardsHandler {
 		this.updateControlButtons();
 		this.updateClassicBottomVisibility();
 
-		this.panels.timesList.RemoveAndDeleteChildren();
-		this.panels.groupPillsLayer.RemoveAndDeleteChildren();
-		shown.forEach(([pageIndex, record], index) => {
-			const lbEntry = $.CreatePanel('LeaderboardEntry', this.panels.timesList, '');
-			if (this.classicStyle) {
-				lbEntry.AddClass('leaderboard-entry--classic');
-				lbEntry.AddClass(index % 2 === 0 ? 'leaderboard-entry--even' : 'leaderboard-entry--odd');
-			}
-			lbEntry.SetDialogVariable('achieved', formatRunAge(record.date));
-			if (index === 0) {
-				lbEntry.AddClass('leaderboard-entry--first');
-			}
-			if (shown.length < rows && index === shown.length - 1) {
-				lbEntry.AddClass('leaderboard-entry--short-page-end');
-			}
+		this.shownGroupPills = 0;
+		this.entries.forEach((lbEntry, index) => {
+			const row = shown[index];
+			lbEntry.visible = row !== undefined;
+			if (row === undefined) return;
+			const [pageIndex, record] = row;
+
+			lbEntry.SetHasClass('leaderboard-entry--classic', this.classicStyle);
+			lbEntry.SetHasClass('leaderboard-entry--even', this.classicStyle && index % 2 === 0);
+			lbEntry.SetHasClass('leaderboard-entry--odd', this.classicStyle && index % 2 === 1);
+			lbEntry.SetHasClass('leaderboard-entry--first', index === 0);
+			lbEntry.SetHasClass('leaderboard-entry--short-page-end', shown.length < rows && index === shown.length - 1);
+			lbEntry.SetHasClass('leaderboard-entry--localplayer', this.currentUserRank === record.rank);
+
+			// If a group border exists for the previous entry, drop the default border.
+			lbEntry.SetHasClass(
+				'leaderboard-entry--after-group',
+				index > 0 && this.entryGroupClasses.has(this.entries[index - 1])
+			);
+			this.setEntryGroupClass(lbEntry, null);
+
 			lbEntry.SetDialogVariableInt('rank', record.rank);
 			lbEntry.SetDialogVariable('player', record.playerName);
 			lbEntry.SetDialogVariableFloat('time', record.runTime);
+			lbEntry.SetDialogVariable('date', formatTimeAgoString(Number(record.date)));
 
 			if (
 				this.state.filter === LeaderboardRecordsFilter.FRIENDS ||
@@ -746,11 +793,9 @@ export class LeaderboardsHandler {
 			avatar.steamid = record.steamID;
 
 			lbEntry.SetPanelEvent('oncontextmenu', () => this.showEntryContextMenu(pageIndex, record));
-
-			if (this.currentUserRank === record.rank) {
-				lbEntry.AddClass('leaderboard-entry--localplayer');
-			}
 		});
+
+		this.groupPills.forEach((pill, index) => (pill.visible = index < this.shownGroupPills));
 
 		this.updateEmptyState(shown.length === 0, status);
 	}
@@ -760,6 +805,31 @@ export class LeaderboardsHandler {
 		return this.classicStyle
 			? (index + 1) * ENTRY_HEIGHT_CLASSIC + PILL_VERTICAL_ADJUSTMENT_CLASSIC
 			: (index + 1) * ENTRY_HEIGHT + PILL_VERTICAL_ADJUSTMENT;
+	}
+
+	/** Place the next free group pill on the border below the entry at `index`. */
+	private showGroupPill(group: CompletionGroup, index: number) {
+		const pill = this.groupPills[this.shownGroupPills];
+		if (!pill) return;
+		this.shownGroupPills++;
+
+		const borderY = this.groupBorderY(index);
+		pill.style.transform = `translate3d(${GROUP_BORDER_LEFT_ALIGN}px, ${borderY}px, 0px) translateY(${GROUP_BORDER_TOP_ALIGN}px)`;
+		pill.handler.setGroup(group);
+	}
+
+	/** Swap an entry's group border class, or clear it with null. */
+	private setEntryGroupClass(lbEntry: LeaderboardEntry, className: string | null) {
+		const previous = this.entryGroupClasses.get(lbEntry);
+		if (previous === className) return;
+
+		if (previous) lbEntry.RemoveClass(previous);
+		if (className) {
+			lbEntry.AddClass(className);
+			this.entryGroupClasses.set(lbEntry, className);
+		} else {
+			this.entryGroupClasses.delete(lbEntry);
+		}
 	}
 
 	private showEntryContextMenu(index: number, record: LeaderboardRecord) {
@@ -809,14 +879,8 @@ export class LeaderboardsHandler {
 		if (matchedGroup === undefined || matchedGroup === CompletionGroup.WORLD_RECORD) return;
 
 		const groupName = CompletionGroup[matchedGroup];
-		lbEntry.AddClass(`leaderboard-entry--group-${groupName}`);
-
-		const borderY = this.groupBorderY(index); // pixel Y of the border line
-		const pill = $.CreatePanel('GroupPill', this.panels.groupPillsLayer, '', {
-			class: 'group-pill group-pill--leaderboards-pill group-pill--solid'
-		});
-		pill.style.transform = `translate3d(${GROUP_BORDER_LEFT_ALIGN}px, ${borderY}px, 0px) translateY(${GROUP_BORDER_TOP_ALIGN}px)`;
-		pill.handler.setGroup(matchedGroup);
+		this.setEntryGroupClass(lbEntry, `leaderboard-entry--group-${groupName}`);
+		this.showGroupPill(matchedGroup, index);
 	}
 
 	private createMembershipGroupIndicators(
@@ -836,16 +900,8 @@ export class LeaderboardsHandler {
 
 		const groupName = CompletionGroup[currentGroup];
 
-		lbEntry.AddClass(`leaderboard-entry--group-${groupName}`);
-
-		const borderY = this.groupBorderY(index);
-
-		const pill = $.CreatePanel('GroupPill', this.panels.groupPillsLayer, '', {
-			class: 'group-pill group-pill--leaderboards-pill group-pill--solid'
-		});
-
-		pill.style.transform = `translate3d(${GROUP_BORDER_LEFT_ALIGN}px, ${borderY}px, 0px) translateY(${GROUP_BORDER_TOP_ALIGN}px)`;
-		pill.handler.setGroup(currentGroup);
+		this.setEntryGroupClass(lbEntry, `leaderboard-entry--group-${groupName}`);
+		this.showGroupPill(currentGroup, index);
 	}
 
 	previousPage() {

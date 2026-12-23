@@ -9,6 +9,7 @@ import { Role } from 'common/web/enums/role.enum';
 import { TrackType } from 'common/web/enums/track-type.enum';
 import { CompletionGroup } from 'common/web/enums/completion-group.enum';
 import { getCompletionGroup, getRankGroupEnds } from 'common/web/consts/rank-groups.const';
+import { formatDate } from 'util/dates';
 
 const NEW_MAP_BANNER_CUTOFF = 1000 * 60 * 60 * 24 * 5; // 5 days
 
@@ -202,7 +203,7 @@ class MapEntryHandler {
 			if (placement) tooltip += `<br><b>Rank</b>: ${placement[0]} / ${placement[1]}`;
 			if (userData.lastPlayed > 0) {
 				// Derived from C time() function (unix time in seconds, JS is in milliseconds), so * 1000
-				const lastPlayed = new Date(userData.lastPlayed * 1000).toLocaleDateString();
+				const lastPlayed = formatDate(userData.lastPlayed * 1000);
 				tooltip += `<br><b>${$.Localize('#Common_LastPlayed')}</b>: ${lastPlayed}`;
 			}
 
