@@ -220,7 +220,7 @@ neither is required for a display element.
   paints while the same quad traced counter‑clockwise draws nothing. Bars that grow in BOTH directions
   from a baseline (e.g. strafe‑offset up=late / down=early) must trace every quad with a FIXED winding
   (normalise to `[yTop, yBot]` and use one vertex order) — otherwise the opposite‑direction bars silently
-  vanish. (`DrawShadedPoly` behaves the same; the trainer graph never hit this because its bars only ever
+  vanish. (`DrawShadedPoly` behaves the same; the strafe graph never hit this because its bars only ever
   grow one way.)
 - **UICanvas does NOT paint its own `backgroundColor`** — put a background on a wrapper panel behind it.
 - Tiling gotcha: bars drawn per fixed screen slot with gaps show **static vertical lines** as data
@@ -368,19 +368,22 @@ restyles the tier rows, via `refreshTierExpansion`).
   when persistent `stats.preloadEnabled` is truthy (default off); a header toggle button
   (`StatsHandler.togglePreload()`) flips it. `enqueueAllModes` warms BOTH ranked+unranked.
 
-### 6b. Strafe Trainer — Graph mode — `hud/strafe-trainer.{ts,xml,scss}`
-Existing `MomHudStrafeTrainer` component; added a `DisplayMode.GRAPH`. A `<UICanvas id="GraphCanvas">`
-inside `#GraphWrapper` (hidden via `visibility:collapse`; `updateDisplayMode` swaps bar‑wrapper vs
-graph). Plots the smoothed **yaw ratio** (actual/optimal turn) as colour‑graded slices (colour by gain
-via `getColorPair`); turning too fast pushes a slice OVER the optimal line. `graphHistory` = ring buffer
-`{ratio, speed, gain}`, updated each `onUpdate`; scaled **per‑sample** (never a window aggregate — that
-caused shifting). **Flat vs Dynamic optimal line** (`graphOptimalLine`): Flat = level line at
-`graphRange`; Dynamic = scale ramps with speed (`GRAPH_MIN_SCALE 1.05` at rest → `1/GRAPH_DYN_FLOOR`
-(0.25) at `GRAPH_DYN_MAX_SPEED` (2500)), so the optimal line falls as you speed up. Orientation
-(horizontal/vertical) is a `map(t,frac)` remap. Slices tile edge‑to‑edge (+0.75px overlap). Draws top/
-bottom bound lines (`graphBoundColor`) + optimal polyline (`graphLineColor`). Settings: graphOrientation,
-graphOptimalLine, graphSamples(10–500), graphRange(%), graphLineColor, graphBoundColor, graphBackgroundColor
-(on `#GraphArea` behind the canvas, default transparent). `resizeY:false`, explicit CSS height.
+### 6b. Strafe Graph — `hud/strafe-graph.{ts,xml,scss}` (class `StrafeGraphHandler`)
+Own pure-Panorama element (Frame pattern, §4) since 2026-12; before that it was `DisplayMode.GRAPH` of the Strafe
+Trainer. The trainer is back to upstream's version, except that a saved `displayMode = "graph"` falls back to Half
+Width. Defaults: the `StrafeGraph` block in `hud_default.kv3`. Plots the smoothed **yaw ratio** (actual / optimal turn),
+coloured by speed gain. Each column is scaled by **its own tick**, never by a window aggregate (that made old columns
+shift). Optimal line Flat = level at `range`; Dynamic = the scale grows with speed, so the line sinks from 95% of the
+height at rest to 25% at 2500 u/s.
+- **The history is not redrawn while it scrolls.** A UICanvas keeps its commands until `Clear` (`line-graph.ts` relies
+  on that too), so two canvases sit end to end, each new column is drawn once into the newest one, and both are moved
+  with `style.transform`. The one that scrolled out is cleared and reused. Only a changed setting or size redraws.
+- Sampled per game **tick** (`floor(GetCurrentTime / GetTickInterval)`), not per frame. Thin ticks share a column
+  (`minColumnWidth`), columns are whole physical pixels (no seams, so no overlap needed), the border and flat line are
+  panels, and nothing is touched once everything in view is identical.
+- Counted outside the game with a fake canvas (480 px, 500 ticks, dynamic line): the old graph made ~400 canvas calls
+  with ~1600 colour strings per update, this one ~0.7 calls with ~1.7 strings per tick. Confirmed working in
+  game (so appending to a canvas in later frames without `Clear` is fine); the fps gain wasn't measured.
 
 ### 6c. Strafe Offsets (sync trainer) — `hud/strafe-sync.{ts,xml,scss}` (class `StrafeOffset`)
 Repurposes the unused `MomHudStrafeSync` C++ panel (re‑enabled in `hud.xml`; `StrafeSync` block added to
@@ -963,11 +966,11 @@ identical between them — copy one to add a fourth (change only the URL, the re
 ## 8. Where things live
 ```
 panorama/
-  layout/hud/{strafe-trainer,strafe-sync,segment-timer,zone-debug,affirmations,jokes,advice,hud}.xml   (segment-timer/zone-debug/affirmations/jokes/advice = pure-JS HUD frames, §6g/§6j/§6m)
+  layout/hud/{strafe-graph,strafe-trainer,strafe-sync,segment-timer,zone-debug,affirmations,jokes,advice,hud}.xml   (segment-timer/zone-debug/affirmations/jokes/advice = pure-JS HUD frames, §6g/§6j/§6m)
   layout/pages/{stats/stats,main-menu/main-menu}.xml
   layout/pages/map-selector/css-map-selector.xml        (CS:S map selector — §6e)
   layout/pages/lobby-list/css-lobby-list.xml            (CS:S lobby browser — §6f)
-  scripts/hud/{strafe-trainer,strafe-sync,segment-timer,zone-debug,affirmations,jokes,advice}.ts   (affirmations/jokes/advice = web-text HUD elements, §6m)
+  scripts/hud/{strafe-graph,strafe-trainer,strafe-sync,segment-timer,zone-debug,affirmations,jokes,advice}.ts   (affirmations/jokes/advice = web-text HUD elements, §6m)
   scripts/common/parse-leading-json.ts (shared NUL-tolerant JSON parse for AsyncWebRequest — §3/§6m)
   scripts/pages/{stats/stats,main-menu/main-menu}.ts
   scripts/pages/map-selector/css-map-selector.ts        (CS:S map selector — §6e)
@@ -982,7 +985,7 @@ panorama/
   scripts/common/web/enums/*        (Gamemode, Style, LeaderboardType, TrackType, MapStatus, …)
   scripts/types-mom/{apis,panels}.d.ts   (in-game API + panel types)
   scripts/types/shared/panels.d.ts       (UICanvas, base panel props)
-  styles/pages/main-menu.scss, styles/hud/{strafe-trainer,strafe-sync,segment-timer,zone-debug,affirmations,jokes,advice}.scss, styles/config.scss
+  styles/pages/main-menu.scss, styles/hud/{strafe-graph,strafe-trainer,strafe-sync,segment-timer,zone-debug,affirmations,jokes,advice}.scss, styles/config.scss
   styles/pages/map-selector/css-map-selector.scss       (CS:S map selector — §6e; in _index.scss)
   styles/pages/lobby-list/css-lobby-list.scss           (CS:S lobby browser — §6f; own _index.scss)
   images/backgrounds/background01.dds, images/game-logos/css.png

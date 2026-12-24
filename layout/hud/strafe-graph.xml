@@ -1,0 +1,46 @@
+<root>
+	<styles>
+		<include src="file://{resources}/styles/main.scss" />
+	</styles>
+
+	<scripts>
+		<include type="module" src="file://{scripts}/hud/strafe-graph.ts" />
+	</scripts>
+
+	<!--
+		Strafe Graph HUD element: scrolling history of turn speed against the optimal turn speed. Pure-Panorama, same
+		Frame pattern as Mousepad: the topmost panel has NO id (loader rule) and fills the frame so the customizer can
+		position the #StrafeGraph child anywhere on screen. The two tiles take turns, see strafe-graph.ts.
+	-->
+	<Panel class="strafegraph-root" hittest="false" hittestchildren="false">
+		<Panel id="StrafeGraph" class="strafegraph" enabled="false">
+			<Panel id="StrafeGraphStats" class="strafegraph__stats">
+				<Panel id="StrafeGraphJump" class="strafegraph__stat">
+					<Label class="strafegraph__caption" text="JUMP" />
+					<Label id="StrafeGraphJumpValue" class="strafegraph__value" text="" />
+				</Panel>
+				<Panel id="StrafeGraphSpeed" class="strafegraph__stat">
+					<Label class="strafegraph__caption" text="SPEED" />
+					<Label id="StrafeGraphSpeedValue" class="strafegraph__value" text="" />
+				</Panel>
+				<Panel class="strafegraph__spacer" />
+				<Panel id="StrafeGraphYaw" class="strafegraph__stat">
+					<Label class="strafegraph__caption" text="YAW" />
+					<Label id="StrafeGraphYawValue" class="strafegraph__value" text="" />
+				</Panel>
+				<Panel id="StrafeGraphGain" class="strafegraph__stat">
+					<Label class="strafegraph__caption" text="GAIN" />
+					<Label id="StrafeGraphGainValue" class="strafegraph__value" text="" />
+				</Panel>
+			</Panel>
+			<Panel id="StrafeGraphFrame" class="strafegraph__frame">
+				<Panel id="StrafeGraphPlot" class="strafegraph__plot">
+					<UICanvas id="StrafeGraphTile0" class="strafegraph__tile" />
+					<UICanvas id="StrafeGraphTile1" class="strafegraph__tile" />
+					<Panel id="StrafeGraphOptimal" class="strafegraph__optimal" />
+					<Panel class="strafegraph__shade" />
+				</Panel>
+			</Panel>
+		</Panel>
+	</Panel>
+</root>

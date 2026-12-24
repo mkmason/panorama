@@ -54,6 +54,8 @@
 		<Frame class="mousepad-frame" src="file://{resources}/layout/hud/mousepad.xml" hittest="false" hittestchildren="false" />
 		<!-- Crosshair Trail: pure-Panorama full-screen HUD element, a fading line of where the crosshair recently pointed -->
 		<Frame class="crosshairtrail-frame" src="file://{resources}/layout/hud/crosshair-trail.xml" hittest="false" hittestchildren="false" />
+		<!-- Strafe Graph: pure-Panorama HUD element, a scrolling history of turn speed against the optimal turn speed -->
+		<Frame class="strafegraph-frame" src="file://{resources}/layout/hud/strafe-graph.xml" hittest="false" hittestchildren="false" />
         <HudComparisons id="Comparisons" />
         <MomHudSpeedometer id="Speedometer" />
         <MomHudKeypress id="KeyPress"/>
