@@ -12,19 +12,38 @@ import {
 	recordDaily,
 	seededRandom
 } from 'pages/minigames/framework';
-import { MgMap, gamemodeName, getMainTier, loadMaps, searchMaps } from 'pages/minigames/data/maps';
+import { MgMap, gamemodeName, getMainTier, loadGamemodeMapIds, loadMaps, searchMaps } from 'pages/minigames/data/maps';
+import { Gamemode } from 'common/web/enums/gamemode.enum';
 
 /**
  * Map Guess (daily, Momentum API)
  * A zoomed-in crop of one map screenshot; each wrong guess zooms out a step. Six guesses. The daily map is picked
  * by a seed from the UTC date among maps created before that day (so maps added during the day don't change it).
- * Practice mode picks a random map and isn't recorded.
+ * Practice mode picks a random map, optionally from one gamemode, and isn't recorded.
  */
 
 const ZOOMS = [6, 4, 3, 2, 1.5, 1];
 const MAX_GUESSES = ZOOMS.length;
 const VIEW_W = 768; // px, the crop view (16:9)
 const VIEW_H = 432;
+
+const ALL_MODES = 0;
+/** Practice gamemode choices. Climb (Momentum) is left out: no maps have leaderboards in it. */
+const PRACTICE_MODES: number[] = [
+	ALL_MODES,
+	Gamemode.SURF,
+	Gamemode.BHOP,
+	Gamemode.BHOP_HL1,
+	Gamemode.CLIMB_KZT,
+	Gamemode.CLIMB_16,
+	Gamemode.RJ,
+	Gamemode.SJ,
+	Gamemode.AHOP,
+	Gamemode.CONC,
+	Gamemode.DEFRAG_CPM,
+	Gamemode.DEFRAG_VQ3,
+	Gamemode.DEFRAG_VTG
+];
 
 interface DailySave {
 	date: number;
@@ -49,7 +68,14 @@ class MapGuessGame implements MinigameInstance {
 	private readonly suggestions: Panel;
 	private readonly inputRow: Panel;
 	private readonly endBox: Panel;
+	private readonly modeRow: Panel;
+	private readonly modeButtons = new Map<number, Button>();
 	private maps: MgMap[] = [];
+	/** Maps offered as suggestions: all, or the practice gamemode's */
+	private pool: MgMap[] = [];
+	private practiceMode: number;
+	/** Bumped on every start, so a gamemode list that arrives late is dropped */
+	private startId = 0;
 	private puzzle: Puzzle | null = null;
 	private guesses: string[] = [];
 	private solved = false;
@@ -62,6 +88,18 @@ class MapGuessGame implements MinigameInstance {
 		makeButton(bar, 'DAILY', () => this.startDaily(), 'mg__mode mg__mode--daily');
 		makeButton(bar, 'PRACTICE', () => this.startPractice(), 'mg__mode mg__mode--practice');
 		makeLabel(bar, 'Each wrong guess zooms out. Six guesses.', 'minigames__hint');
+
+		const savedMode = ctx.store.get<number>('practiceMode', ALL_MODES);
+		this.practiceMode = PRACTICE_MODES.includes(savedMode) ? savedMode : ALL_MODES;
+		this.modeRow = $.CreatePanel('Panel', this.root, '', { class: 'mg__modes' });
+		for (const mode of PRACTICE_MODES) {
+			const name = mode === ALL_MODES ? 'All' : gamemodeName(mode);
+			this.modeButtons.set(
+				mode,
+				makeButton(this.modeRow, name, () => this.selectPracticeMode(mode), 'mg__gamemode')
+			);
+		}
+		this.modeRow.visible = false;
 
 		const body = $.CreatePanel('Panel', this.root, '', { class: 'mg__body' });
 		this.view = $.CreatePanel('Panel', body, '', { class: 'mg__view' });
@@ -102,6 +140,8 @@ class MapGuessGame implements MinigameInstance {
 	private setMode(daily: boolean) {
 		for (const b of this.root.FindChildrenWithClassTraverse('mg__mode'))
 			b.SetHasClass('minigames__btn--active', b.HasClass(daily ? 'mg__mode--daily' : 'mg__mode--practice'));
+		this.modeRow.visible = !daily;
+		for (const [mode, b] of this.modeButtons) b.SetHasClass('minigames__btn--active', mode === this.practiceMode);
 	}
 
 	private pick(rand: () => number, pool: MgMap[], daily: boolean): Puzzle | null {
@@ -113,7 +153,9 @@ class MapGuessGame implements MinigameInstance {
 
 	private startDaily() {
 		if (this.maps.length === 0) return;
+		this.startId++;
 		this.setMode(true);
+		this.pool = this.maps;
 		const seed = dailySeed();
 		const dayStart = Date.UTC(Math.floor(seed / 10000), Math.floor((seed % 10000) / 100) - 1, seed % 100);
 		const pool = this.maps.filter((m) => m.createdAt > 0 && m.createdAt < dayStart);
@@ -125,13 +167,54 @@ class MapGuessGame implements MinigameInstance {
 		if (!this.over) this.ctx.setStatus(`Daily map for ${dailyLabel()}`);
 	}
 
+	private selectPracticeMode(mode: number) {
+		this.practiceMode = mode;
+		this.ctx.store.set('practiceMode', mode);
+		this.startPractice();
+	}
+
 	private startPractice() {
 		if (this.maps.length === 0) return;
+		const id = ++this.startId;
+		const mode = this.practiceMode;
 		this.setMode(false);
-		const puzzle = this.pick(Math.random, this.maps, false);
+		if (mode === ALL_MODES) {
+			this.beginPractice(this.maps, 'Practice: a random map, not recorded');
+			return;
+		}
+
+		// No guessing on the previous puzzle while the gamemode's maps load
+		this.puzzle = null;
+		this.inputRow.visible = false;
+		this.suggestions.RemoveAndDeleteChildren();
+		const name = gamemodeName(mode);
+		const current = () => this.ctx.alive() && this.startId === id;
+		this.ctx.setStatus(`Loading ${name} maps…`);
+		loadGamemodeMapIds(mode, (n, total) => current() && this.ctx.setStatus(`Loading ${name} maps… ${n} / ${total}`))
+			.then((ids) => {
+				if (!current()) return;
+				const pool = this.maps.filter((m) => ids.has(m.id));
+				if (pool.length > 0)
+					this.beginPractice(pool, `Practice: a random ${name} map (of ${pool.length}), not recorded`);
+				else this.practiceFallback(`No ${name} maps found: picked from all maps instead`);
+			})
+			.catch(() => {
+				if (current()) this.practiceFallback(`Couldn't load the ${name} maps: picked from all maps instead`);
+			});
+	}
+
+	private practiceFallback(status: string) {
+		this.practiceMode = ALL_MODES;
+		this.setMode(false);
+		this.beginPractice(this.maps, status);
+	}
+
+	private beginPractice(pool: MgMap[], status: string) {
+		const puzzle = this.pick(Math.random, pool, false);
 		if (!puzzle) return;
+		this.pool = pool;
 		this.begin(puzzle, [], false);
-		this.ctx.setStatus('Practice: a random map, not recorded');
+		this.ctx.setStatus(status);
 	}
 
 	private begin(puzzle: Puzzle, guesses: string[], solved: boolean) {
@@ -168,7 +251,7 @@ class MapGuessGame implements MinigameInstance {
 	private updateSuggestions() {
 		this.suggestions.RemoveAndDeleteChildren();
 		if (this.over) return;
-		for (const m of searchMaps(this.maps, this.entry.text)) {
+		for (const m of searchMaps(this.pool, this.entry.text)) {
 			makeButton(this.suggestions, m.name, () => this.submit(m.name), 'mg__suggestion');
 		}
 	}
@@ -219,7 +302,8 @@ class MapGuessGame implements MinigameInstance {
 		makeLabel(this.endBox, this.solved ? `Got it in ${n}!` : 'Out of guesses', 'mg__end-title');
 		makeLabel(this.endBox, puzzle.map.name, 'mg__end-name');
 		const info = makeLabel(this.endBox, '', 'mg__end-info');
-		void getMainTier(puzzle.map.id).then((t) => {
+		const mode = puzzle.daily || this.practiceMode === ALL_MODES ? undefined : this.practiceMode;
+		void getMainTier(puzzle.map.id, mode).then((t) => {
 			if (t && info.IsValid()) info.text = `${gamemodeName(t.gamemode)} · Tier ${t.tier}`;
 		});
 
@@ -264,7 +348,7 @@ export const mapGuessGame: MinigameDef = {
 	category: 'daily',
 	tagline: 'Name the Momentum map from a zoomed-in screenshot',
 	details:
-		'A tight crop of a map screenshot that zooms out after each wrong guess. Six guesses; the map changes every day at 00:00 UTC. Practice mode gives random maps.',
+		'A tight crop of a map screenshot that zooms out after each wrong guess. Six guesses; the map changes every day at 00:00 UTC. Practice mode gives random maps, from all gamemodes or one you pick.',
 	source: 'Momentum API',
 	create: (ctx) => new MapGuessGame(ctx),
 	summary: (store: MinigameStore) => {

@@ -133,7 +133,7 @@ Storage keys live inside each game's own `minigames.<id>` object.
   to the next map.
 - **Store:** `daily` ({date, guesses, solved}) to resume or lock today, plus `streak`, `bestStreak`, `played`,
   `wins`, `dist[1..6]`.
-- **Practice button:** a random map, not counted.
+- **Practice button:** a random map, not counted. A row of gamemode buttons limits it to maps with a leaderboard in that mode (API `gamemode` filter); the choice is saved.
 
 ### Higher or Lower (arcade, Momentum API), step 3
 - **Play:** the left map shows its value; the right one asks higher or lower.

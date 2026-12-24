@@ -33,7 +33,8 @@ export interface MapTier {
 }
 
 let mapsPromise: Promise<MgMap[]> | null = null;
-const tierCache = new Map<number, MapTier | null>();
+const modeIdsPromises = new Map<number, Promise<Set<number>>>();
+const tierCache = new Map<number, MapTier[]>();
 
 function getJson<T>(url: string, tries = RETRIES): Promise<T> {
 	return new Promise((resolve, reject) => {
@@ -74,6 +75,25 @@ function toMap(raw: any): MgMap | null {
 	};
 }
 
+/** Every page of the map list for a query (e.g. 'expand=stats'), a few requests at a time. */
+async function fetchAllMaps(query: string, onProgress?: (loaded: number, total: number) => void): Promise<any[]> {
+	const page = (skip: number) =>
+		getJson<{ totalCount: number; data: any[] }>(`${API}?take=${PAGE}&skip=${skip}&${query}`);
+	const first = await page(0);
+	const total = Number(first?.totalCount) || 0;
+	const all: any[] = [...(first?.data ?? [])];
+	onProgress?.(all.length, total);
+
+	const skips: number[] = [];
+	for (let skip = PAGE; skip < total; skip += PAGE) skips.push(skip);
+	while (skips.length > 0) {
+		const results = await Promise.all(skips.splice(0, CONCURRENT).map(page));
+		for (const r of results) all.push(...(r?.data ?? []));
+		onProgress?.(all.length, total);
+	}
+	return all;
+}
+
 /**
  * All maps with screenshots, sorted by id. Cached for the session (a failed load is retried on the next call).
  * `onProgress(loaded, total)` reports pages as they arrive.
@@ -81,32 +101,8 @@ function toMap(raw: any): MgMap | null {
 export function loadMaps(onProgress?: (loaded: number, total: number) => void): Promise<MgMap[]> {
 	if (mapsPromise) return mapsPromise;
 	mapsPromise = (async () => {
-		const first = await getJson<{ totalCount: number; data: any[] }>(`${API}?take=${PAGE}&skip=0&expand=stats`);
-		const total = Number(first?.totalCount) || 0;
-		const pages: any[][] = [first?.data ?? []];
-		let loaded = pages[0].length;
-		onProgress?.(loaded, total);
-
-		const skips: number[] = [];
-		for (let skip = PAGE; skip < total; skip += PAGE) skips.push(skip);
-		// A few requests at a time
-		while (skips.length > 0) {
-			const batch = skips.splice(0, CONCURRENT);
-			const results = await Promise.all(
-				batch.map((skip) => getJson<{ data: any[] }>(`${API}?take=${PAGE}&skip=${skip}&expand=stats`))
-			);
-			for (const r of results) {
-				const data = r?.data ?? [];
-				pages.push(data);
-				loaded += data.length;
-			}
-			onProgress?.(loaded, total);
-		}
-
-		const maps = pages
-			.flat()
-			.map(toMap)
-			.filter((m): m is MgMap => m !== null);
+		const raw = await fetchAllMaps('expand=stats', onProgress);
+		const maps = raw.map(toMap).filter((m): m is MgMap => m !== null);
 		// De-dupe (paging can shift if a map is added mid-load) and sort by id
 		const byId = new Map(maps.map((m) => [m.id, m]));
 		return [...byId.values()].sort((a, b) => a.id - b.id);
@@ -115,30 +111,54 @@ export function loadMaps(onProgress?: (loaded: number, total: number) => void): 
 	return mapsPromise;
 }
 
-/** The main track's tier (style 0) from a leaderboard list, or null. */
-function mainTierFrom(leaderboards: any[] | undefined): MapTier | null {
+/** Ids of the maps that have a leaderboard in `gamemode`. Cached for the session (a failed load is retried). */
+export function loadGamemodeMapIds(
+	gamemode: number,
+	onProgress?: (loaded: number, total: number) => void
+): Promise<Set<number>> {
+	const cached = modeIdsPromises.get(gamemode);
+	if (cached) return cached;
+	const promise = fetchAllMaps(`gamemode=${gamemode}`, onProgress).then(
+		(raw) => new Set<number>(raw.map((m) => m.id))
+	);
+	modeIdsPromises.set(gamemode, promise);
+	promise.catch(() => modeIdsPromises.delete(gamemode));
+	return promise;
+}
+
+/** The main track's tiers from a leaderboard list, style 0 first. */
+function mainTiersFrom(leaderboards: any[] | undefined): MapTier[] {
 	const main = (leaderboards ?? []).filter(
 		(l) => l?.trackType === 0 && l?.trackNum === 1 && typeof l?.tier === 'number' && l.tier > 0
 	);
-	const pick = main.find((l) => l.style === 0) ?? main[0];
-	return pick ? { tier: pick.tier, gamemode: pick.gamemode } : null;
+	return [...main.filter((l) => l.style === 0), ...main.filter((l) => l.style !== 0)].map((l) => ({
+		tier: l.tier,
+		gamemode: l.gamemode
+	}));
 }
 
-/** Main-track tier of a map: from the offline map cache, else fetched. Cached; null if the map has none. */
-export async function getMainTier(id: number): Promise<MapTier | null> {
-	if (tierCache.has(id)) return tierCache.get(id)!;
-	let tier: MapTier | null = null;
+/**
+ * Main-track tier of a map, in `gamemode` if given and it has one there: from the offline map cache, else fetched.
+ * Cached; null if the map has none.
+ */
+export async function getMainTier(id: number, gamemode?: number): Promise<MapTier | null> {
+	const tiers = tierCache.get(id) ?? (await loadMainTiers(id));
+	return tiers.find((t) => t.gamemode === gamemode) ?? tiers[0] ?? null;
+}
+
+async function loadMainTiers(id: number): Promise<MapTier[]> {
+	let tiers: MapTier[] = [];
 	try {
-		tier = mainTierFrom(MapCacheAPI.GetMapData(id)?.staticData?.leaderboards as any[]);
+		tiers = mainTiersFrom(MapCacheAPI.GetMapData(id)?.staticData?.leaderboards as any[]);
 	} catch {}
-	if (!tier) {
+	if (tiers.length === 0) {
 		try {
 			const raw = await getJson<any>(`${API}/${id}?expand=leaderboards`);
-			tier = mainTierFrom(raw?.leaderboards);
+			tiers = mainTiersFrom(raw?.leaderboards);
 		} catch {}
 	}
-	tierCache.set(id, tier);
-	return tier;
+	tierCache.set(id, tiers);
+	return tiers;
 }
 
 /** Localized gamemode name, e.g. "Surf" */

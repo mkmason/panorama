@@ -466,6 +466,22 @@
 		flow-children: right;
 	}
 
+	// Practice gamemode choices
+	&__modes {
+		width: 100%;
+		flow-children: right-wrap;
+		margin-bottom: 4px;
+	}
+
+	&__gamemode {
+		padding: 5px 10px;
+		margin: 0 6px 6px 0;
+
+		.minigames__btn-text {
+			font-size: 13px;
+		}
+	}
+
 	// Fixed size (set in script); clips the zoomed screenshot
 	&__view {
 		overflow: clip;
