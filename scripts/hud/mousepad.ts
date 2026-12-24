@@ -1,6 +1,7 @@
 import { PanelHandler } from 'util/module-helpers';
 import { Button } from 'common/buttons';
 import { CustomizerPropertyType, registerHUDCustomizerComponent } from 'common/hud-customizer';
+import { panelStyles } from 'common/custom-hud';
 import { rgbaStringToTuple } from 'util/colors';
 
 /**
@@ -26,14 +27,14 @@ const MAX_TICK_GAP = 16; // ticks: a bigger jump between samples is a seek / lag
 const TELEPORT_DEG = 90; // deg in one sample: a teleport / reset / seek, not a flick - restart the trail
 const DRIFT_RATE = 2; // 1/s: how fast the pad position returns to centre in "drift" mode (exponential)
 const FADE_STEPS = 8; // trail drawn in this many alpha groups (one DrawLinePoints each)
-const DOT_SIZE = 5; // px half-size of the position marker
+const DOT_SIZE = 4; // px half-size of the position marker
 const EST_BIN = 2; // deg/s per auto-yawspeed histogram bin
 const EST_MIN_SAMPLES = 12; // turnbind samples needed before the auto estimate is trusted
 const EST_MAX_RATE = 3000; // deg/s: ignore anything faster (flick + turnbind, or a snap)
 
 const DEFAULT_WIDTH_DEG = 60;
 const DEFAULT_TRAIL_S = 1.5;
-const DEFAULT_TRAIL_COLOR = 'rgba(80, 200, 255, 1)' as color;
+const DEFAULT_TRAIL_COLOR = 'rgba(87, 200, 255, 1)' as color;
 const DEFAULT_DOT_COLOR = 'rgba(255, 255, 255, 1)' as color;
 const DEFAULT_LINE_COLOR = 'rgba(255, 255, 255, 0.25)' as color;
 
@@ -52,7 +53,8 @@ class MousePadHandler {
 	readonly panels = {
 		root: $<Panel>('#MousePad')!,
 		canvas: $<UICanvas>('#MousePadCanvas')!,
-		info: $<Label>('#MousePadInfo')!
+		info: $<Panel>('#MousePadInfo')!,
+		infoValue: $<Label>('#MousePadInfoValue')!
 	};
 
 	// Settings (customizer callbackFuncs)
@@ -154,7 +156,9 @@ class MousePadHandler {
 						{ styleID: 'trailColor' },
 						{ styleID: 'dotColor' },
 						{ styleID: 'lineColor' },
-						{ styleID: 'backgroundColor' }
+						{ styleID: 'panelColor' },
+						{ styleID: 'borderColor' },
+						{ styleID: 'cornerRadius' }
 					]
 				},
 				trailColor: {
@@ -172,12 +176,7 @@ class MousePadHandler {
 					type: CustomizerPropertyType.COLOR_PICKER,
 					callbackFunc: (_, value) => (this.lineColor = value as color)
 				},
-				// No targetPanel -> applies to the registered root (#MousePad) itself.
-				backgroundColor: {
-					name: $.Localize('#Customizer_BackgroundColor'),
-					type: CustomizerPropertyType.COLOR_PICKER,
-					styleProperty: 'backgroundColor'
-				}
+				...panelStyles()
 			},
 			postInit: () => {
 				this.panels.canvas.SetMaxDrawCommands(64);
@@ -372,7 +371,7 @@ class MousePadHandler {
 
 		if (this.showInfo) {
 			const { value, source } = this.yawspeedInfo();
-			this.panels.info.text = `yawspeed ${Math.round(value)} (${source})`;
+			this.panels.infoValue.text = `${Math.round(value)} (${source})`;
 		}
 
 		canvas.Clear('#00000000');

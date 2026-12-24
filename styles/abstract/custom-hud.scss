@@ -1,0 +1,93 @@
+@use '../config' as *;
+
+// Shared look of this fork's own HUD elements (Strafe Graph / Offsets, Mousepad, Cat, Affirmations, Jokes, Advice,
+// Segment Timer). The customizer settings that go with it are in scripts/common/custom-hud.ts.
+
+$panel-color: rgba(38, 55, 62, 0.65);
+$panel-border: rgba(255, 255, 255, 0.3);
+$panel-radius: 4px;
+
+// The <Frame> and the layout's root: full-screen, so the customizer can put the element anywhere
+@mixin fullscreen {
+	width: 100%;
+	height: 100%;
+}
+
+// Pure-Panorama panels: the customizer toggles them via panel.enabled, which does nothing visually on its own
+@mixin collapse-disabled {
+	&:disabled {
+		visibility: collapse;
+	}
+}
+
+@mixin panel {
+	background-color: $panel-color;
+	border: 1px solid $panel-border;
+	border-radius: $panel-radius;
+}
+
+// The Strafe Trainer bar's shadow and gradient, on a panel over a graph. Needs a parent with a definite size.
+@mixin shade {
+	width: 100%;
+	height: 100%;
+	border-radius: $panel-radius;
+	box-shadow: fill 0px 0px 12px -6px rgba(0, 0, 0, 1);
+	background-color: gradient(linear, 0% 0%, 0% 100%, from(rgba(255, 255, 255, 0.04)), to(rgba(0, 0, 0, 0.2)));
+}
+
+@mixin text {
+	font-family: $font-primary;
+	color: $white;
+	text-shadow-fast: 0px 1px 1.5px 1 rgba(0, 0, 0, 0.9);
+}
+
+// Small muted name of a value
+@mixin caption {
+	@include text;
+	vertical-align: center;
+	font-size: 11px;
+	font-weight: medium;
+	letter-spacing: 1px;
+	opacity: 0.6;
+}
+
+@mixin value {
+	@include text;
+	vertical-align: center;
+	font-size: 17px;
+	font-weight: bold;
+}
+
+// Row of caption + value pairs
+@mixin stats {
+	width: 100%;
+	height: fit-children;
+	margin: 2px 0;
+	flow-children: right;
+}
+
+@mixin stat {
+	height: fit-children;
+	margin: 0 5px;
+	flow-children: right;
+}
+
+@mixin spacer {
+	width: fill-parent-flow(1);
+	height: 1px;
+}
+
+// Panel around wrapped text, with a caption on top
+@mixin text-card {
+	@include panel;
+	flow-children: down;
+	padding: 8px 12px;
+	@include collapse-disabled;
+}
+
+@mixin card-text {
+	@include text;
+	width: 100%;
+	font-size: 18px;
+	font-weight: medium;
+}

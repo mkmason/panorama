@@ -1,5 +1,6 @@
 import { PanelHandler } from 'util/module-helpers';
-import { CustomizerPropertyType, registerHUDCustomizerComponent, getTextShadowFast } from 'common/hud-customizer';
+import { CustomizerPropertyType, registerHUDCustomizerComponent } from 'common/hud-customizer';
+import { fontSizeStyle, fontStyle, panelStyles, textColorStyle, visibilityStyle } from 'common/custom-hud';
 import { parseLeadingJson } from 'common/parse-leading-json';
 
 /**
@@ -77,37 +78,12 @@ class JokesHandler {
 					},
 					settingProps: { min: 1, max: 3600, increment: 1 }
 				},
-				fontSize: {
-					name: 'Font Size',
-					type: CustomizerPropertyType.NUMBER_ENTRY,
-					targetPanel: ['.jokes__setup', '.jokes__punchline'],
-					styleProperty: 'fontSize',
-					valueFn: (value) => `${value}px`,
-					settingProps: { min: 1, max: 200 }
-				},
-				// The "color" customization - setup and punchline are coloured independently.
-				setupColor: {
-					name: 'Setup Color',
-					type: CustomizerPropertyType.COLOR_PICKER,
-					targetPanel: '.jokes__setup',
-					styleProperty: 'color',
-					callbackFunc: (panel, value) =>
-						(panel.style.textShadowFast = getTextShadowFast(value as rgbaColor, 0.9))
-				},
-				punchlineColor: {
-					name: 'Punchline Color',
-					type: CustomizerPropertyType.COLOR_PICKER,
-					targetPanel: '.jokes__punchline',
-					styleProperty: 'color',
-					callbackFunc: (panel, value) =>
-						(panel.style.textShadowFast = getTextShadowFast(value as rgbaColor, 0.9))
-				},
-				// No targetPanel -> applies to the registered root (#Jokes) itself.
-				backgroundColor: {
-					name: 'Background Color',
-					type: CustomizerPropertyType.COLOR_PICKER,
-					styleProperty: 'backgroundColor'
-				}
+				showTitle: visibilityStyle('.jokes__title', 'Show Title'),
+				font: fontStyle(['.jokes__title', '.jokes__setup', '.jokes__punchline']),
+				fontSize: fontSizeStyle(['.jokes__setup', '.jokes__punchline']),
+				setupColor: textColorStyle('.jokes__setup', 'Setup Color'),
+				punchlineColor: textColorStyle('.jokes__punchline', 'Punchline Color'),
+				...panelStyles()
 			}
 		});
 
@@ -154,7 +130,8 @@ class JokesHandler {
 						return;
 					}
 					// parseLeadingJson tolerates the trailing NUL byte.
-					const joke = data.statusText === 'success' ? source.extract(parseLeadingJson(data.responseText)) : null;
+					const joke =
+						data.statusText === 'success' ? source.extract(parseLeadingJson(data.responseText)) : null;
 					if (!joke) return next();
 					this.inFlight = false;
 					this.panels.root.SetDialogVariable('joke_setup', joke.setup);

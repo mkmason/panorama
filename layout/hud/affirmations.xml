@@ -14,6 +14,7 @@
 	-->
 	<Panel class="affirmations-root" hittest="false" hittestchildren="false">
 		<Panel id="Affirmations" class="affirmations" enabled="false">
+			<Label class="affirmations__title" text="AFFIRMATION" />
 			<Label id="AffirmationsText" class="affirmations__text" text="{s:affirmation}" />
 		</Panel>
 	</Panel>

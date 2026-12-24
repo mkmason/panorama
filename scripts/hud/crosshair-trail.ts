@@ -25,7 +25,7 @@ const MAX_POINTS = 2000; // safety cap (very high fps with a long trail)
 
 const DEFAULT_LEFT_COLOR = 'rgba(24, 150, 211, 0.9)' as color; // +moveleft held
 const DEFAULT_RIGHT_COLOR = 'rgba(220, 116, 13, 0.9)' as color; // +moveright held
-const DEFAULT_BOTH_COLOR = 'rgba(210, 50, 50, 0.9)' as color; // both held (overlap)
+const DEFAULT_BOTH_COLOR = 'rgba(211, 24, 24, 0.9)' as color; // both held (overlap)
 
 /** Strafe keys held when a point was recorded */
 const enum Keys {

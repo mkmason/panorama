@@ -202,6 +202,18 @@ neither is required for a display element.
   fire `HudProcessInput`. Repurposing an unused C++ panel is still an option when you need its C++ events, but
   it's no longer necessary just to add a component.
 
+### 4b. The look of our own HUD elements
+Shared by Strafe Graph, Strafe Offsets, Mousepad, Cat, Affirmations, Jokes, Advice and Segment Timer; use it for new ones.
+- `styles/abstract/custom-hud.scss` (mixins): `panel` (the Strafe Trainer's slate `rgba(38, 55, 62, 0.65)`, 1px white 0.3
+  border, 4px corners), `shade` (its shadow and gradient, over a graph), `caption` / `value` pairs in a `stats` row,
+  `text-card` for wrapped text, `fullscreen` and `collapse-disabled` for the Frame pattern.
+- `scripts/common/custom-hud.ts` (customizer settings to go with it): `panelStyles()`, `fontStyle`, `fontSizeStyle`,
+  `textColorStyle`, `visibilityStyle`. Defaults use `$fontPrimary` / `$fontColor`; graph colours come from `SyncColors`.
+- The Segment Timer has no panel, like the stock Timer. The Crosshair Trail only shares the colours.
+- Saved layouts keep the values they were saved with, so a new default is only seen after a reset, **unless the setting's
+  name is new**. That is why the background is `panelColor` (Strafe Graph: still `backgroundColor`) and the offsets'
+  colours are `lateGradient` etc.
+
 ---
 
 ## 5. UICanvas drawing (`<UICanvas id=...>`, type in `scripts/types/shared/panels.d.ts`)
@@ -399,6 +411,8 @@ this panel doesn't get `HudProcessInput`; redrawn only when something changed.
 - Checked on five bhop replays (538 switches) against the ticks in the file: at 100 fps and up every switch found is
   exact when the view changes per tick (replays, spectating), and within 1 tick in simulated live play. Below the
   tickrate, ticks go unseen and it gets less accurate. Confirmed working in game.
+- **STD DEV label:** sample standard deviation of the last 50 offsets (`common/rolling-deviation.ts`), separate from the
+  graph's history length. Until there are 50 it counts up (`12/50`).
 - **Both axes resize** (`resizeX:true`, `resizeY:true`): `.strafeoffset` is `width:100% height:100%` so it
   fills the panel the customizer sizes (defaults `width 240 height 90` in the kv3 block); the
   canvas size is checked every 30 frames, so the bars rescale as you drag the knobs. (Do NOT reinstate a fixed

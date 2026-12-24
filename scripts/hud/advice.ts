@@ -1,5 +1,6 @@
 import { PanelHandler } from 'util/module-helpers';
-import { CustomizerPropertyType, registerHUDCustomizerComponent, getTextShadowFast } from 'common/hud-customizer';
+import { CustomizerPropertyType, registerHUDCustomizerComponent } from 'common/hud-customizer';
+import { fontSizeStyle, fontStyle, panelStyles, textColorStyle, visibilityStyle } from 'common/custom-hud';
 import { parseLeadingJson } from 'common/parse-leading-json';
 
 /**
@@ -57,29 +58,11 @@ class AdviceHandler {
 					},
 					settingProps: { min: 1, max: 3600, increment: 1 }
 				},
-				fontSize: {
-					name: 'Font Size',
-					type: CustomizerPropertyType.NUMBER_ENTRY,
-					targetPanel: '.advice__text',
-					styleProperty: 'fontSize',
-					valueFn: (value) => `${value}px`,
-					settingProps: { min: 1, max: 200 }
-				},
-				// The "color" customization.
-				fontColor: {
-					name: 'Text Color',
-					type: CustomizerPropertyType.COLOR_PICKER,
-					targetPanel: '.advice__text',
-					styleProperty: 'color',
-					callbackFunc: (panel, value) =>
-						(panel.style.textShadowFast = getTextShadowFast(value as rgbaColor, 0.9))
-				},
-				// No targetPanel -> applies to the registered root (#Advice) itself.
-				backgroundColor: {
-					name: 'Background Color',
-					type: CustomizerPropertyType.COLOR_PICKER,
-					styleProperty: 'backgroundColor'
-				}
+				showTitle: visibilityStyle('.advice__title', 'Show Title'),
+				font: fontStyle(['.advice__title', '.advice__text']),
+				fontSize: fontSizeStyle('.advice__text'),
+				fontColor: textColorStyle('.advice__text'),
+				...panelStyles()
 			}
 		});
 

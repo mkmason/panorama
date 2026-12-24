@@ -1,23 +1,37 @@
-@use '../config' as *;
+@use '../abstract/custom-hud' as hud;
 
-// Strafe Offsets (sync trainer). Fills the customizer-sized component; the offset history is drawn on
-// the canvas, with an optional latest-offset readout below it.
+// Strafe Offsets (sync trainer): a row of labels above the offset history, which is drawn on the canvas.
+// Fills the panel the customizer sizes. Don't set a fixed height, or the resize knob does nothing.
 .strafeoffset {
 	width: 100%;
-	// Fill the panel that the customizer sizes (its width/height come from hud_default.kv3 and the resize
-	// knobs — resizeX/resizeY both true). The context MomHudStrafeSync panel gets a definite inline
-	// width AND height from the customizer, so 100% resolves against those and the graph grows/shrinks
-	// with the panel. (An earlier note claimed a 100% height collapsed to 0 — that was really the panel
-	// being hidden by `mom_hud_strafesync_draw 0`, see the .ts; it renders fine now.)
 	height: 100%;
 	flow-children: down;
 
-	// Background is applied here by the customizer's colour picker (defaults transparent), so it only
-	// covers the graph, not the text readout.
+	&__stats {
+		@include hud.stats;
+	}
+
+	&__stat {
+		@include hud.stat;
+	}
+
+	&__spacer {
+		@include hud.spacer;
+	}
+
+	&__caption {
+		@include hud.caption;
+		margin-right: 4px;
+	}
+
+	&__value {
+		@include hud.value;
+	}
+
 	&__area {
+		@include hud.panel;
 		width: 100%;
 		height: fill-parent-flow(1);
-		border-radius: 6px;
 	}
 
 	&__canvas {
@@ -25,13 +39,7 @@
 		height: 100%;
 	}
 
-	&__text {
-		width: 100%;
-		horizontal-align: center;
-		text-align: center;
-		font-size: 16px;
-		font-weight: bold;
-		color: #ffffff;
-		margin-top: 2px;
+	&__shade {
+		@include hud.shade;
 	}
 }

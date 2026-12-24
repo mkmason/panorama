@@ -15,7 +15,11 @@
 	<Panel class="mousepad-root" hittest="false" hittestchildren="false">
 		<Panel id="MousePad" class="mousepad" enabled="false">
 			<UICanvas id="MousePadCanvas" class="mousepad__canvas" />
-			<Label id="MousePadInfo" class="mousepad__info" text="" />
+			<Panel class="mousepad__shade" />
+			<Panel id="MousePadInfo" class="mousepad__info">
+				<Label class="mousepad__caption" text="YAWSPEED" />
+				<Label id="MousePadInfoValue" class="mousepad__value" text="" />
+			</Panel>
 		</Panel>
 	</Panel>
 </root>

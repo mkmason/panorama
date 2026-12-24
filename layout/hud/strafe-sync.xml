@@ -9,9 +9,25 @@
 
 	<!-- Strafe Offsets (sync trainer): history of key↔mouse timing at each strafe keyswitch. -->
 	<Panel class="strafeoffset">
+		<Panel id="OffsetStats" class="strafeoffset__stats">
+			<Panel class="strafeoffset__stat">
+				<Label class="strafeoffset__caption" text="OFFSET" />
+				<Label id="OffsetText" class="strafeoffset__value" text="-" />
+			</Panel>
+			<Panel class="strafeoffset__spacer" />
+			<Panel class="strafeoffset__stat">
+				<Label class="strafeoffset__caption" text="STD DEV" />
+				<Label id="OffsetDeviation" class="strafeoffset__value" text="-" />
+			</Panel>
+			<Panel class="strafeoffset__spacer" />
+			<Panel class="strafeoffset__stat">
+				<Label class="strafeoffset__caption" text="AVERAGE" />
+				<Label id="OffsetAverage" class="strafeoffset__value" text="-" />
+			</Panel>
+		</Panel>
 		<Panel id="OffsetArea" class="strafeoffset__area">
 			<UICanvas id="OffsetCanvas" class="strafeoffset__canvas" />
+			<Panel class="strafeoffset__shade" />
 		</Panel>
-		<Label id="OffsetText" class="strafeoffset__text" text="" />
 	</Panel>
 </root>

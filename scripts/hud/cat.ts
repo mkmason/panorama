@@ -1,5 +1,6 @@
 import { PanelHandler } from 'util/module-helpers';
 import { CustomizerPropertyType, registerHUDCustomizerComponent } from 'common/hud-customizer';
+import { panelStyles } from 'common/custom-hud';
 import {
 	CAT_STATIC_TYPE,
 	CATAAS_MAX_SIZE,
@@ -122,12 +123,7 @@ class CatHudHandler {
 						(this.frameTimeMs = Math.max(10, Math.round((value as number) ?? DEFAULT_FRAME_TIME_MS))),
 					settingProps: { min: 10, max: 1000, increment: 10 }
 				},
-				// No targetPanel -> applies to the registered root (#CatHud) itself.
-				backgroundColor: {
-					name: 'Background Color',
-					type: CustomizerPropertyType.COLOR_PICKER,
-					styleProperty: 'backgroundColor'
-				}
+				...panelStyles()
 			}
 		});
 

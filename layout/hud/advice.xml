@@ -14,6 +14,7 @@
 	-->
 	<Panel class="advice-root" hittest="false" hittestchildren="false">
 		<Panel id="Advice" class="advice" enabled="false">
+			<Label class="advice__title" text="ADVICE" />
 			<Label id="AdviceText" class="advice__text" text="{s:advice}" />
 		</Panel>
 	</Panel>

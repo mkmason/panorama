@@ -1,6 +1,7 @@
 import { PanelHandler } from 'util/module-helpers';
 import * as Timer from 'common/timer';
-import { CustomizerPropertyType, registerHUDCustomizerComponent, getTextShadowFast } from 'common/hud-customizer';
+import { CustomizerPropertyType, registerHUDCustomizerComponent } from 'common/hud-customizer';
+import { fontSizeStyle, fontStyle, textColorStyle, visibilityStyle } from 'common/custom-hud';
 import type { MapZones, Region } from 'common/web/types/models/models';
 import { readPlayerState } from 'common/player-state';
 import { pointInRegion } from 'common/zone-geometry';
@@ -180,23 +181,31 @@ class SegmentTimerHandler {
 			resizeX: false,
 			resizeY: false,
 			dynamicStyles: {
-				// --- Main timer text ---
-				fontSize: {
-					name: 'Time Font Size',
-					type: CustomizerPropertyType.NUMBER_ENTRY,
-					targetPanel: '.segmenttimer__segment',
-					styleProperty: 'fontSize',
-					valueFn: (value) => `${value}px`,
-					settingProps: { min: 1, max: 200 }
+				font: fontStyle([
+					'.segmenttimer__segment',
+					'.segmenttimer__slot',
+					'.segmenttimer__splits',
+					'.segmenttimer__log'
+				]),
+				alignText: {
+					name: $.Localize('#Customizer_AlignText'),
+					type: CustomizerPropertyType.DROPDOWN,
+					options: [
+						{ label: 'Left', value: 'left' },
+						{ label: 'Center', value: 'center' },
+						{ label: 'Right', value: 'right' }
+					],
+					targetPanel: [
+						'.segmenttimer__segment',
+						'.segmenttimer__slot',
+						'.segmenttimer__splits',
+						'.segmenttimer__log'
+					],
+					styleProperty: 'horizontalAlign',
+					callbackFunc: (panel, value) => (panel.style.textAlign = value as 'left' | 'center' | 'right')
 				},
-				fontColor: {
-					name: 'Time Color',
-					type: CustomizerPropertyType.COLOR_PICKER,
-					targetPanel: '.segmenttimer__segment',
-					styleProperty: 'color',
-					callbackFunc: (panel, value) =>
-						(panel.style.textShadowFast = getTextShadowFast(value as rgbaColor, 0.9))
-				},
+				fontSize: fontSizeStyle('.segmenttimer__segment', 'Time Font Size'),
+				fontColor: textColorStyle('.segmenttimer__segment', 'Time Color'),
 				// No targetPanel → applies to the registered root (#SegmentTimer) itself; a `.segmenttimer`
 				// selector would NOT match it (customizer's `.class` lookup is descendants-only).
 				backgroundColor: {
@@ -204,13 +213,7 @@ class SegmentTimerHandler {
 					type: CustomizerPropertyType.COLOR_PICKER,
 					styleProperty: 'backgroundColor'
 				},
-				showSlot: {
-					name: 'Show Savestate Slot',
-					type: CustomizerPropertyType.CHECKBOX,
-					targetPanel: '.segmenttimer__slot',
-					styleProperty: 'visibility',
-					valueFn: (value) => (value ? 'visible' : 'collapse')
-				},
+				showSlot: visibilityStyle('.segmenttimer__slot', 'Show Savestate Slot'),
 
 				// --- Zone splits (collapsible group) ---
 				splitsGroup: {
@@ -219,27 +222,9 @@ class SegmentTimerHandler {
 					expandable: true,
 					children: [{ styleID: 'showSplits' }, { styleID: 'splitsFontSize' }, { styleID: 'splitsColor' }]
 				},
-				showSplits: {
-					name: 'Show Zone Splits',
-					type: CustomizerPropertyType.CHECKBOX,
-					targetPanel: '.segmenttimer__splits',
-					styleProperty: 'visibility',
-					valueFn: (value) => (value ? 'visible' : 'collapse')
-				},
-				splitsFontSize: {
-					name: 'Splits Font Size',
-					type: CustomizerPropertyType.NUMBER_ENTRY,
-					targetPanel: '.segmenttimer__splits',
-					styleProperty: 'fontSize',
-					valueFn: (value) => `${value}px`,
-					settingProps: { min: 1, max: 100 }
-				},
-				splitsColor: {
-					name: 'Splits Color',
-					type: CustomizerPropertyType.COLOR_PICKER,
-					targetPanel: '.segmenttimer__splits',
-					styleProperty: 'color'
-				},
+				showSplits: visibilityStyle('.segmenttimer__splits', 'Show Zone Splits'),
+				splitsFontSize: fontSizeStyle('.segmenttimer__splits', 'Splits Font Size'),
+				splitsColor: textColorStyle('.segmenttimer__splits', 'Splits Color'),
 
 				// --- Jump log (collapsible group) ---
 				jumpLogGroup: {
@@ -253,13 +238,7 @@ class SegmentTimerHandler {
 						{ styleID: 'jumpLogColor' }
 					]
 				},
-				showJumpLog: {
-					name: 'Show Jump Log',
-					type: CustomizerPropertyType.CHECKBOX,
-					targetPanel: '.segmenttimer__log',
-					styleProperty: 'visibility',
-					valueFn: (value) => (value ? 'visible' : 'collapse')
-				},
+				showJumpLog: visibilityStyle('.segmenttimer__log', 'Show Jump Log'),
 				// Number of recent jumps kept in the window. Not a CSS prop - drive the JS field via callbackFunc
 				// (runs on init AND change) and trim the existing log when it shrinks. min:1 keeps multi-digit
 				// entry usable (NumberEntry clamps to min on every keystroke - see PANORAMA_NOTES §4).
@@ -273,20 +252,8 @@ class SegmentTimerHandler {
 					},
 					settingProps: { min: 1, max: 30, increment: 1 }
 				},
-				jumpLogFontSize: {
-					name: 'Jump Log Font Size',
-					type: CustomizerPropertyType.NUMBER_ENTRY,
-					targetPanel: '.segmenttimer__log',
-					styleProperty: 'fontSize',
-					valueFn: (value) => `${value}px`,
-					settingProps: { min: 1, max: 100 }
-				},
-				jumpLogColor: {
-					name: 'Jump Log Color',
-					type: CustomizerPropertyType.COLOR_PICKER,
-					targetPanel: '.segmenttimer__log',
-					styleProperty: 'color'
-				}
+				jumpLogFontSize: fontSizeStyle('.segmenttimer__log', 'Jump Log Font Size'),
+				jumpLogColor: textColorStyle('.segmenttimer__log', 'Jump Log Color')
 			}
 		});
 

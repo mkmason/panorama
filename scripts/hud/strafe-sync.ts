@@ -3,7 +3,10 @@ import { Button } from 'common/buttons';
 import { GamemodeCategory, GamemodeCategoryToGamemode } from 'common/web/enums/gamemode.enum';
 import { CustomizerPropertyType, registerHUDCustomizerComponent } from 'common/hud-customizer';
 import { rgbaStringToTuple } from 'util/colors';
+import { ColorPair, SyncColors } from 'common/sync-colors';
+import { fontSizeStyle, fontStyle, panelStyles } from 'common/custom-hud';
 import { StrafeOffsetTracker } from 'common/strafe-offset-tracker';
+import { RollingDeviation } from 'common/rolling-deviation';
 
 /**
  * Strafe Offsets (a.k.a. sync trainer). Shows a history of your key↔mouse timing at each strafe
@@ -18,16 +21,15 @@ import { StrafeOffsetTracker } from 'common/strafe-offset-tracker';
 const DEFAULT_HISTORY = 15;
 const DEFAULT_MAX_OFFSET = 8; // ticks that map to the full up/down extent
 const DEFAULT_PERFECT = 1; // |offset| ≤ this (ticks) counts as perfect
+const DEVIATION_WINDOW = 50; // switches the standard deviation is taken over; not shown until there are that many
 const SIZE_CHECK_FRAMES = 30; // layout reads aren't free, so the canvas size is only checked this often
 
-const DEFAULT_LATE_COLOR = 'rgba(220, 116, 13, 1)' as color; // pressed key too late
-const DEFAULT_EARLY_COLOR = 'rgba(24, 150, 211, 1)' as color; // pressed key too early
-const DEFAULT_PERFECT_COLOR = 'rgba(21, 152, 86, 1)' as color; // on time
-const DEFAULT_LINE_COLOR = 'rgba(255, 255, 255, 0.5)' as color; // centre + top/bottom lines
+const DEFAULT_LINE_COLOR = 'rgba(255, 255, 255, 0.5)' as color; // centre line, and fainter the grid
 
 // Faint grid line at each 1-tick interval (drawn behind the bars so magnitudes read at a glance).
 const GRID_MIN_TICK_PX = 3; // skip the grid when 1-tick rows fall closer than this (too dense to read)
 const GRID_THICKNESS = 1; // thin, faint lines (the solid centre/bounds are 2px in the full line colour)
+const ZERO_MARK_PX = 4; // half the height of the bar of a 0 tick offset
 const GRID_ALPHA_FACTOR = 0.5; // grid lines are this fraction of the line colour's alpha (fainter)
 
 @PanelHandler()
@@ -35,20 +37,24 @@ class StrafeOffset {
 	readonly panels = {
 		cp: $.GetContextPanel<MomHudStrafeSync>(),
 		canvas: $<UICanvas>('#OffsetCanvas'),
-		text: $<Label>('#OffsetText')
+		stats: $<Panel>('#OffsetStats'),
+		text: $<Label>('#OffsetText'),
+		average: $<Label>('#OffsetAverage'),
+		deviation: $<Label>('#OffsetDeviation')
 	};
 
 	// Customizable
 	historyLength = DEFAULT_HISTORY;
 	maxOffset = DEFAULT_MAX_OFFSET;
 	perfectThreshold = DEFAULT_PERFECT;
-	lateColor: color = DEFAULT_LATE_COLOR;
-	earlyColor: color = DEFAULT_EARLY_COLOR;
-	perfectColor: color = DEFAULT_PERFECT_COLOR;
+	// Bar gradients (at the centre line, at the tip); the labels use the second colour
+	lateColors: ColorPair = SyncColors.LOSS;
+	earlyColors: ColorPair = SyncColors.EXTRA;
+	perfectColors: ColorPair = SyncColors.GOOD;
 	lineColor: color = DEFAULT_LINE_COLOR;
-	showText = true;
 
 	readonly tracker = new StrafeOffsetTracker();
+	readonly deviation = new RollingDeviation(DEVIATION_WINDOW); // its own window, whatever the graph's length
 	history: number[] = []; // offsets in ticks, oldest first; >0 late, <0 early
 	dirty = true; // the canvas keeps what was drawn, so it's only redrawn when something changed
 	sizeCheckIn = 0;
@@ -107,45 +113,51 @@ class StrafeOffset {
 					name: $.Localize('#Customizer_Strafe_Offset_ShowText'),
 					type: CustomizerPropertyType.CHECKBOX,
 					callbackFunc: (_, value) => {
-						this.showText = value;
-						if (this.panels.text) this.panels.text.visible = value;
+						this.panels.stats.visible = !!value;
 					}
 				},
+				font: fontStyle(['.strafeoffset__caption', '.strafeoffset__value']),
+				fontSize: fontSizeStyle('.strafeoffset__value'),
 				colors: {
 					name: $.Localize('#Customizer_Colors'),
 					type: CustomizerPropertyType.NONE,
 					expandable: true,
 					children: [
-						{ styleID: 'lateColor' },
-						{ styleID: 'earlyColor' },
-						{ styleID: 'perfectColor' },
+						{ styleID: 'lateGradient' },
+						{ styleID: 'earlyGradient' },
+						{ styleID: 'perfectGradient' },
 						{ styleID: 'lineColor' },
-						{ styleID: 'backgroundColor' }
+						{ styleID: 'panelColor' },
+						{ styleID: 'borderColor' },
+						{ styleID: 'cornerRadius' }
 					]
 				},
-				lateColor: {
+				lateGradient: {
 					name: $.Localize('#Customizer_Strafe_Offset_LateColor'),
-					type: CustomizerPropertyType.COLOR_PICKER,
+					type: CustomizerPropertyType.GRADIENT_PICKER,
 					callbackFunc: (_, value) => {
-						this.lateColor = value as color;
+						this.lateColors = value as ColorPair;
 						this.dirty = true;
-					}
+					},
+					onChanged: () => this.updateText()
 				},
-				earlyColor: {
+				earlyGradient: {
 					name: $.Localize('#Customizer_Strafe_Offset_EarlyColor'),
-					type: CustomizerPropertyType.COLOR_PICKER,
+					type: CustomizerPropertyType.GRADIENT_PICKER,
 					callbackFunc: (_, value) => {
-						this.earlyColor = value as color;
+						this.earlyColors = value as ColorPair;
 						this.dirty = true;
-					}
+					},
+					onChanged: () => this.updateText()
 				},
-				perfectColor: {
+				perfectGradient: {
 					name: $.Localize('#Customizer_Strafe_Offset_PerfectColor'),
-					type: CustomizerPropertyType.COLOR_PICKER,
+					type: CustomizerPropertyType.GRADIENT_PICKER,
 					callbackFunc: (_, value) => {
-						this.perfectColor = value as color;
+						this.perfectColors = value as ColorPair;
 						this.dirty = true;
-					}
+					},
+					onChanged: () => this.updateText()
 				},
 				lineColor: {
 					name: $.Localize('#Customizer_Strafe_Offset_LineColor'),
@@ -155,15 +167,9 @@ class StrafeOffset {
 						this.dirty = true;
 					}
 				},
-				backgroundColor: {
-					name: $.Localize('#Customizer_BackgroundColor'),
-					type: CustomizerPropertyType.COLOR_PICKER,
-					targetPanel: '.strafeoffset__area',
-					styleProperty: 'backgroundColor'
-				}
+				...panelStyles('.strafeoffset__area')
 			},
 			postInit: () => {
-				if (this.panels.text) this.panels.text.visible = this.showText;
 				this.panels.canvas?.SetMaxDrawCommands(512); // bars + solid lines + one faint line per tick interval
 				// MomHudStrafeSync doesn't dispatch HudProcessInput to us, so drive updates ourselves.
 				this.loop();
@@ -219,29 +225,36 @@ class StrafeOffset {
 	/** Store one keyswitch offset (whole ticks) and update the readout. */
 	record(offsetTicks: number) {
 		this.history.push(offsetTicks);
+		this.deviation.add(offsetTicks);
+		const deviation = this.deviation.value();
+		this.panels.deviation.text =
+			deviation === null ? `${this.deviation.count}/${DEVIATION_WINDOW}` : `${deviation.toFixed(2)}t`;
 		this.dirty = true;
-		this.updateText(offsetTicks);
+		if (this.history.length > this.historyLength) this.history.splice(0, this.history.length - this.historyLength);
+		this.updateText();
 	}
 
-	updateText(latest: number) {
-		const el = this.panels.text;
-		if (!el || !this.showText) return;
-		const rounded = Math.round(latest);
-		if (Math.abs(rounded) <= this.perfectThreshold) {
-			el.text = 'Perfect';
-			this.setColor(el, this.perfectColor);
-		} else if (rounded > 0) {
-			el.text = `Late ${rounded}t`;
-			this.setColor(el, this.lateColor);
-		} else {
-			el.text = `Early ${-rounded}t`;
-			this.setColor(el, this.earlyColor);
-		}
+	/** The latest offset, and the average of those in the graph. */
+	updateText() {
+		const { text, average } = this.panels;
+		const latest = this.history.at(-1);
+		if (latest === undefined) return;
+		text.text =
+			Math.abs(latest) <= this.perfectThreshold
+				? 'Perfect'
+				: latest > 0
+					? `Late ${latest}t`
+					: `Early ${-latest}t`;
+		text.style.color = this.colorsFor(latest)[1];
+
+		const mean = this.history.reduce((sum, offset) => sum + offset, 0) / this.history.length;
+		average.text = `${mean > 0 ? '+' : ''}${mean.toFixed(1)}t`;
+		average.style.color = this.colorsFor(mean)[1];
 	}
 
-	colorFor(offset: number): color {
-		if (Math.abs(offset) <= this.perfectThreshold) return this.perfectColor;
-		return offset > 0 ? this.lateColor : this.earlyColor;
+	colorsFor(offset: number): ColorPair {
+		if (Math.abs(offset) <= this.perfectThreshold) return this.perfectColors;
+		return offset > 0 ? this.lateColors : this.earlyColors;
 	}
 
 	/** Return `c` with its alpha scaled by `factor` (used for the fainter dotted grid lines). */
@@ -282,7 +295,7 @@ class StrafeOffset {
 		// tick of offset, so you can read a bar's magnitude at a glance. (A dotted line meant dozens of
 		// tiny DrawLinePoints per row and tanked the frame rate; one solid line each is ~free.) Rows are
 		// `half / maxOffset` px apart; skipped when that's too tight to be legible. Interior ticks only:
-		// ±maxOffset are the solid bound lines and 0 is the solid centre line, both drawn below.
+		// ±maxOffset are the panel's edges and 0 is the solid centre line, drawn below.
 		const tickPx = half / this.maxOffset;
 		if (tickPx >= GRID_MIN_TICK_PX) {
 			const gridColor = this.dim(this.lineColor, GRID_ALPHA_FACTOR);
@@ -304,27 +317,20 @@ class StrafeOffset {
 
 			const fr = Math.max(-1, Math.min(1, offset / this.maxOffset)); // signed, -1..1
 			const yTip = midY - fr * half; // +offset (late) ⇒ up
-			const col = this.colorFor(offset);
+			const [base, tip] = this.colorsFor(offset);
+			const [top, bottom] = offset > 0 ? [tip, base] : [base, tip]; // brightest away from the centre
 
-			// Quad between the centre line and the tip. DrawPoly is winding-sensitive (it culls the
+			// Quad between the centre line and the tip. DrawShadedPoly is winding-sensitive (it culls the
 			// reverse order), so trace EVERY bar with the same top→bottom winding — otherwise downward
 			// (early) bars, whose tip is below the centre, wind the opposite way and never paint. Normalise
 			// to [yTop, yBot] so up (late) and down (early) bars both render.
-			const yTop = Math.min(midY, yTip);
-			const yBot = Math.max(midY, yTip);
-			canvas.DrawPoly(4, [x0, yBot, x0, yTop, x1, yTop, x1, yBot], col);
+			const mark = offset === 0 ? ZERO_MARK_PX : 0; // no height of its own, but it did happen
+			const yTop = Math.min(midY, yTip) - mark;
+			const yBot = Math.max(midY, yTip) + mark;
+			canvas.DrawShadedPoly(4, [x0, yBot, x0, yTop, x1, yTop, x1, yBot], [bottom, top, top, bottom]);
 		}
 
-		// Top / bottom bound lines + centre "perfect" line, drawn on top of the bars and grid.
-		const hline = (y: number) => canvas.DrawLinePoints(2, [0, y, W, y], 2, this.lineColor);
-		hline(1); // top
-		hline(H - 1); // bottom
-		hline(midY); // centre = perfect
-	}
-
-	setColor(panel: GenericPanel, c: color) {
-		try {
-			panel.style.color = c;
-		} catch {}
+		// Centre "perfect" line, over the bars and grid. The top and bottom are the panel's border.
+		canvas.DrawLinePoints(2, [0, midY, W, midY], 2, this.lineColor);
 	}
 }
