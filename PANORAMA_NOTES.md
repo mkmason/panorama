@@ -387,17 +387,21 @@ height at rest to 25% at 2500 u/s.
 
 ### 6c. Strafe Offsets (sync trainer) — `hud/strafe-sync.{ts,xml,scss}` (class `StrafeOffset`)
 Repurposes the unused `MomHudStrafeSync` C++ panel (re‑enabled in `hud.xml`; `StrafeSync` block added to
-`hud_default.kv3`). Shows a history of key↔mouse timing per strafe **keyswitch**: keyDir from
-`GetButtons()&MOVELEFT/MOVERIGHT`, turnDir from `GetAngles().y` delta; a keyswitch pairs with a
-same‑direction turn‑switch within `PAIR_WINDOW_TICKS`, offset = `keyTick − turnTick` in **whole ticks**
-(>0 late, <0 early; snap times to ticks with `round(GetCurrentTime()/GetTickInterval())`). Bars on a
-`UICanvas` grow up (late) / down (early) from a centre "perfect" line; a `<Label>` shows "Late Nt /
-Early Nt / Perfect". Gamemodes BHOP+SURF+CLIMB. **Driven by a self‑scheduled `$.Schedule` loop** because
-this panel doesn't get `HudProcessInput`. Sign convention (early/late) is the one thing to re‑verify
-in‑game (flip the `dYaw<0` mapping if reversed).
+`hud_default.kv3`). Shows a history of key↔mouse timing per strafe **keyswitch**, in **whole ticks** (>0 late, <0
+early): bars on a `UICanvas` growing up (late) / down (early) from a centre "perfect" line, and a `<Label>` with
+"Late Nt / Early Nt / Perfect". Gamemodes BHOP+SURF+CLIMB. **Driven by a self‑scheduled `$.Schedule` loop** because
+this panel doesn't get `HudProcessInput`; redrawn only when something changed.
+- **Timing: `common/strafe-offset-tracker.ts`.** keyDir from `GetButtons()&MOVELEFT/MOVERIGHT`, view from
+  `GetAngles().y`. The mouse switch is the first sample past the yaw's **turning point**; it is confirmed once the view
+  has moved 1° back but backdated to that sample. A switch pairs with one of the same direction within 25 ticks. Until
+  2026-12 a turn needed 0.5° of yaw **per frame** (150°/s at 300 fps), so results depended on the framerate, read keys
+  as early, and most switches were missed at high fps. Never use a per‑frame threshold for a speed.
+- Checked on five bhop replays (538 switches) against the ticks in the file: at 100 fps and up every switch found is
+  exact when the view changes per tick (replays, spectating), and within 1 tick in simulated live play. Below the
+  tickrate, ticks go unseen and it gets less accurate. Confirmed working in game.
 - **Both axes resize** (`resizeX:true`, `resizeY:true`): `.strafeoffset` is `width:100% height:100%` so it
-  fills the panel the customizer sizes (defaults `width 240 height 90` in the kv3 block); `draw()` reads
-  the live canvas size each frame, so the bars rescale as you drag the knobs. (Do NOT reinstate a fixed
+  fills the panel the customizer sizes (defaults `width 240 height 90` in the kv3 block); the
+  canvas size is checked every 30 frames, so the bars rescale as you drag the knobs. (Do NOT reinstate a fixed
   CSS height — that pins the graph and the resize knob does nothing.)
 - **Per‑tick grid:** `draw()` lays one faint **full‑width solid line** at every whole‑tick offset (rows
   `half/maxOffset` px apart, thickness `GRID_THICKNESS`=1) behind the bars, so magnitudes read at a glance.
@@ -971,6 +975,7 @@ panorama/
   layout/pages/map-selector/css-map-selector.xml        (CS:S map selector — §6e)
   layout/pages/lobby-list/css-lobby-list.xml            (CS:S lobby browser — §6f)
   scripts/hud/{strafe-graph,strafe-trainer,strafe-sync,segment-timer,zone-debug,affirmations,jokes,advice}.ts   (affirmations/jokes/advice = web-text HUD elements, §6m)
+  scripts/common/strafe-offset-tracker.ts (key/mouse switch timing for strafe-sync — §6c)
   scripts/common/parse-leading-json.ts (shared NUL-tolerant JSON parse for AsyncWebRequest — §3/§6m)
   scripts/pages/{stats/stats,main-menu/main-menu}.ts
   scripts/pages/map-selector/css-map-selector.ts        (CS:S map selector — §6e)
