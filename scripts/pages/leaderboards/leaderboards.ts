@@ -12,7 +12,9 @@ import {
 import { TrackType } from 'common/web/enums/track-type.enum';
 import { Style } from 'common/web/enums/style.enum';
 import { Gamemode } from 'common/web/enums/gamemode.enum';
+import { GamemodeDefaultUIStyle } from 'common/web/maps/gamemode-styles.map';
 import { CompletionGroup } from 'common/web/enums/completion-group.enum';
+import { madeReplays, SavedRow, withMadeReplays } from 'common/segment-saved';
 import { getRankGroupEnds, getCompletionGroup, RANK_GROUP_COUNT } from 'common/web/consts/rank-groups.const';
 
 // Keep in sync with entry.scss (new / Classic row heights)
@@ -148,7 +150,9 @@ export class LeaderboardsHandler implements OnPanelLoad {
 	private viewPage = 1;
 	private totalViews = 1;
 	/** The last loaded records page, so switching between its halves doesn't need another request. */
-	private loaded: { records: LeaderboardRecord[]; status: LeaderboardStatusType } | null = null;
+	private loaded: { records: SavedRow[]; status: LeaderboardStatusType } | null = null;
+	/** How many segment replays there were when the list was last built. */
+	private madeShown = 0;
 
 	/** Classic track dropdown option ids -> TrackSelector track keys, and how to select one there. */
 	private classicTrackKeys: string[] = [];
@@ -702,7 +706,7 @@ export class LeaderboardsHandler implements OnPanelLoad {
 			data.records.length === 1 &&
 			this.currentUserRank != null;
 
-		const records = isOwnRunOnly ? [] : data.records;
+		const records = this.addMadeReplays(isOwnRunOnly ? [] : data.records);
 		const rows = this.rowsPerView();
 		const perPage = this.viewsPerPage();
 
@@ -711,7 +715,7 @@ export class LeaderboardsHandler implements OnPanelLoad {
 		if (this.state.filter === LeaderboardRecordsFilter.AROUND) {
 			this.state.filter = LeaderboardRecordsFilter.GLOBAL;
 			this.state.page = data.page + 1;
-			const pbIndex = records.findIndex((record) => record.rank === this.currentUserRank);
+			const pbIndex = records.findIndex(({ record }) => record.rank === this.currentUserRank);
 			this.viewPage = (this.state.page - 1) * perPage + Math.floor(Math.max(0, pbIndex) / rows) + 1;
 		} else if (Math.ceil(this.viewPage / perPage) !== this.state.page) {
 			this.viewPage = (this.state.page - 1) * perPage + 1;
@@ -736,6 +740,30 @@ export class LeaderboardsHandler implements OnPanelLoad {
 		this.renderView();
 	}
 
+	/**
+	 * Custom: the engine reads the saved replays on map load only, so segment replays written since then
+	 * (common/segment-saved.ts) are put among them here. On a full page of the engine's the last row makes way.
+	 */
+	private addMadeReplays(records: LeaderboardRecord[]): SavedRow[] {
+		const { filter, mapID, gamemode, trackType, style, page, totalPages } = this.state;
+		const all = madeReplays();
+		this.madeShown = all.length;
+		const here =
+			filter === LeaderboardRecordsFilter.SAVED_REPLAYS &&
+			trackType === TrackType.MAIN &&
+			style === GamemodeDefaultUIStyle.get(gamemode) &&
+			mapID === (MapCacheAPI.GetCurrentMapData()?.staticData.id ?? 0);
+		const map = MapCacheAPI.GetMapName();
+		const made = here ? all.filter((x) => x.map === map && x.gamemode === gamemode) : [];
+		return withMadeReplays(records, made, page === 1, page >= totalPages);
+	}
+
+	/** Custom: for the tab menu, which was closed while a segment replay was made. */
+	showMadeReplays() {
+		if (this.state.filter === LeaderboardRecordsFilter.SAVED_REPLAYS && madeReplays().length !== this.madeShown)
+			this.updateLeaderboards();
+	}
+
 	/** Build the rows for the current shown page out of the loaded records page. */
 	private renderView() {
 		if (!this.loaded) return;
@@ -744,10 +772,8 @@ export class LeaderboardsHandler implements OnPanelLoad {
 		const start = ((this.viewPage - 1) % this.viewsPerPage()) * rows;
 		// pageIndex stays the record's position in the loaded page: playRecordReplay / setRecordComparisonRun /
 		// deleteRecordReplay index into that
-		const shown = records
-			.map((record, pageIndex) => [pageIndex, record] as [number, LeaderboardRecord])
-			.slice(start, start + rows);
-		const shownRecords = shown.map(([, record]) => record);
+		const shown = records.slice(start, start + rows);
+		const shownRecords = shown.map(({ record }) => record);
 
 		this.updateControlButtons();
 		this.updateClassicBottomVisibility();
@@ -757,7 +783,7 @@ export class LeaderboardsHandler implements OnPanelLoad {
 			const row = shown[index];
 			lbEntry.visible = row !== undefined;
 			if (row === undefined) return;
-			const [pageIndex, record] = row;
+			const { index: pageIndex, record, file } = row;
 
 			lbEntry.SetHasClass('leaderboard-entry--classic', this.classicStyle);
 			lbEntry.SetHasClass('leaderboard-entry--even', this.classicStyle && index % 2 === 0);
@@ -792,7 +818,7 @@ export class LeaderboardsHandler implements OnPanelLoad {
 			const avatar = lbEntry.FindChildTraverse<AvatarImage>('LeaderboardEntryAvatarPanel');
 			avatar.steamid = record.steamID;
 
-			lbEntry.SetPanelEvent('oncontextmenu', () => this.showEntryContextMenu(pageIndex, record));
+			lbEntry.SetPanelEvent('oncontextmenu', () => this.showEntryContextMenu(pageIndex, record, file));
 		});
 
 		this.groupPills.forEach((pill, index) => (pill.visible = index < this.shownGroupPills));
@@ -832,24 +858,31 @@ export class LeaderboardsHandler implements OnPanelLoad {
 		}
 	}
 
-	private showEntryContextMenu(index: number, record: LeaderboardRecord) {
+	/** `file`: a segment replay the engine doesn't know yet, which can only be watched. */
+	private showEntryContextMenu(index: number, record: LeaderboardRecord, file?: string) {
 		const items: UiToolkitAPI.SimpleContextMenuItem[] = [
 			{
 				label: $.Localize('#Action_WatchReplay'),
 				icon: 'file://{images}/movie-open-outline.svg',
 				style: 'icon-color-mid-blue',
-				jsCallback: () => this.panels.cp.playRecordReplay(index)
-			},
-			{
+				jsCallback: () => {
+					if (file) GameInterfaceAPI.ConsoleCommand(`mom_tv_replay_watch "${file}"`);
+					else this.panels.cp.playRecordReplay(index);
+				}
+			}
+		];
+
+		if (!file) {
+			items.push({
 				label: $.Localize('#Action_SetComparisonRun'),
 				icon: 'file://{images}/chart-timeline.svg',
 				style: 'icon-color-light-blue',
 				jsCallback: () => this.panels.cp.setRecordComparisonRun(index)
-			}
-		];
+			});
+		}
 
 		// Only saved replays live on disk and can be deleted.
-		if (this.state.filter === LeaderboardRecordsFilter.SAVED_REPLAYS) {
+		if (this.state.filter === LeaderboardRecordsFilter.SAVED_REPLAYS && !file) {
 			items.push({
 				label: $.Localize('#Action_DeleteReplay'),
 				icon: 'file://{images}/delete.svg',

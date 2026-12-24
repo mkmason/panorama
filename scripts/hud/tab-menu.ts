@@ -6,6 +6,8 @@ import { MapStatuses } from 'common/web/enums/map-status.enum';
 import { Style } from 'common/web/enums/style.enum';
 import { registerHUDCustomizerComponent } from 'common/hud-customizer';
 import { TrackType } from 'common/web/enums/track-type.enum';
+import { getSegmentReplayApi } from 'common/segment-replay';
+import { clearMadeReplays } from 'common/segment-saved';
 
 /**
  * Class for the HUD tab menu panel, which contains the leaderboards, end of run, and zoning.
@@ -21,7 +23,9 @@ class HudTabMenuHandler {
 		centerMainContainer: $<Panel>('#CenterMainContainer'),
 		gamemodeIcon: $<Image>('#HudTabMenuGamemodeImage'),
 		leaderboards: $<Leaderboards>('#HudLeaderboards'),
-		betaInfoContainer: $<Panel>('#BetaInfoContainer')
+		betaInfoContainer: $<Panel>('#BetaInfoContainer'),
+		segmentReplay: $<Panel>('#SegmentReplay'),
+		segmentReplayWatch: $<Button>('#SegmentReplayWatch')
 	};
 
 	readonly components = {
@@ -78,6 +82,8 @@ class HudTabMenuHandler {
 	}
 
 	onMapLoad(mapName: string) {
+		clearMadeReplays(); // the game reads the map's saved replays itself now
+
 		const mapData = MapCacheAPI.GetCurrentMapData();
 		this.components.endOfRun.handler.setMapName(mapData?.staticData.name ?? mapName);
 
@@ -141,6 +147,9 @@ class HudTabMenuHandler {
 	 * menu often is cheap.
 	 */
 	onOpened() {
+		this.updateSegmentReplay();
+		this.panels.leaderboards.handler.showMadeReplays();
+
 		const mapData = MapCacheAPI.GetCurrentMapData();
 		if (!mapData) return;
 
@@ -152,6 +161,29 @@ class HudTabMenuHandler {
 		// Also (re)try loading PB times - no-op once fetched, so this just covers a console-loaded
 		// map whose initial map-load fetch hasn't succeeded yet.
 		MapCacheAPI.RefreshUserPersonalBests(mapID, gamemode, style);
+	}
+
+	private segmentReplayBusy = false;
+
+	/** Custom: show the segment replay box when the Segment Timer has a recording. */
+	private updateSegmentReplay() {
+		const info = getSegmentReplayApi()?.info() ?? null;
+		this.panels.segmentReplay.SetHasClass('hide', !info && !this.segmentReplayBusy);
+		if (!info || this.segmentReplayBusy) return;
+		let text = `Segmented run: ${info.time.toFixed(2)}s`;
+		if (!info.finished) text += ' so far';
+		if (info.partial) text += ' (start not recorded)';
+		this.panels.cp.SetDialogVariable('segment_status', text);
+	}
+
+	watchSegmentReplay() {
+		const api = getSegmentReplayApi();
+		if (!api || this.segmentReplayBusy) return;
+		api.watch((text, busy) => {
+			this.segmentReplayBusy = busy;
+			this.panels.segmentReplayWatch.enabled = !busy;
+			this.panels.cp.SetDialogVariable('segment_status', text);
+		});
 	}
 
 	onCompletionsUpdate(completions: MapUserCompletions) {

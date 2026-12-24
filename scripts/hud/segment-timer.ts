@@ -4,6 +4,9 @@ import { CustomizerPropertyType, registerHUDCustomizerComponent, getTextShadowFa
 import type { MapZones, Region } from 'common/web/types/models/models';
 import { readPlayerState } from 'common/player-state';
 import { pointInRegion } from 'common/zone-geometry';
+import { SegmentRecorder, ZONE_END, ZONE_NONE, zoneCode } from 'common/segment-recording';
+import { SavestateSlots, Snapshot, StoredSnapshots } from 'common/segment-savestates';
+import { publishSegmentReplay } from 'common/segment-replay';
 
 /**
  * Segment Timer
@@ -45,6 +48,9 @@ const DEFAULT_JUMP_LOG_SIZE = 6;
 // applied, which is why the speedometer shows the exit speed). Any other movetype means they're playing
 // again, so that's what un-freezes the timer. MoveType.NONE = 0 (MomentumMovementAPI.MoveType).
 const MOVETYPE_NONE = 0;
+const MOVETYPE_OBSERVER = 10;
+const REPLAY_NONE = 0; // MomentumReplayAPI.ReplayState.NONE
+const MOVESTATUS_WALK = 1; // MomentumMovementAPI.PlayerMoveStatus.WALK
 
 // A split whose captured time is more than this many seconds AHEAD of the current spliced clock is stale (you
 // rewound past it via a savestate load) and gets dropped, so re-crossing that zone re-captures the new attempt.
@@ -55,6 +61,7 @@ interface SplitZone {
 	key: string; // stable identity, e.g. "1:0" (segment:checkpoint) or "end"
 	label: string; // "S2", "S2c1", "End"
 	order: number; // sort order for display
+	code: number; // for the replay recording, see MoveSample.zone
 	region: Region;
 }
 
@@ -126,14 +133,17 @@ class SegmentTimerHandler {
 	private readonly segment = new Stopwatch(() => this.now()); // spliced virtual run time
 	private splicedJumps = 0; // spliced jump count - rewinds with savestates like the segment timer
 
-	// slot index -> { spliced time, spliced jump count } captured when that savestate was created.
-	// Positional: the event only exposes count/current, not stable ids.
-	private creation = new Map<number, { time: number; jumps: number }>();
-	private saveStateCount = 0;
-	private loadedForMap: string | null = null; // map name we've loaded `creation` from storage for
+	// The spliced time, jump count and recording each savestate was created at
+	private readonly slots = new SavestateSlots();
+	private loadedForMap: string | null = null; // map name we've loaded `slots` from storage for
 
 	private segFrozen = false; // timer parked because the player's movetype is NONE (held at a saveloc)
-	private loadTarget: { time: number; jumps: number } | null = null; // slot snapshot to park the timer at
+	private loadTarget: Snapshot | null = null; // savestate to park the timer at
+
+	// Movement recording for segment replays (watched from the tab menu)
+	private readonly recorder = new SegmentRecorder();
+	private zoneNow = ZONE_NONE;
+	private recordFailed = false;
 
 	// Recent jumps: the spliced jump count + segment time captured at each of the last `jumpLogSize` jumps.
 	private jumpLog: { count: number; time: number }[] = [];
@@ -148,6 +158,7 @@ class SegmentTimerHandler {
 
 	constructor() {
 		this.segment.resetPaused();
+		publishSegmentReplay(this.recorder);
 		this.ensureLoaded(); // restores this map's saved slots if the map name is already available
 
 		$.RegisterForUnhandledEvent('LevelInitPostEntity', () => this.reset());
@@ -299,6 +310,7 @@ class SegmentTimerHandler {
 			this.splicedJumps = 0;
 			this.clearLog();
 			this.resetSplits();
+			if (!this.isWatching()) this.recorder.stop();
 		} else if (state === Timer.TimerState.RUNNING && majorNum === 1 && minorNum === 1) {
 			// Run just started (left the start zone): begin from 0.
 			this.segFrozen = false;
@@ -306,21 +318,23 @@ class SegmentTimerHandler {
 			this.splicedJumps = 0;
 			this.clearLog();
 			this.resetSplits();
+			if (!this.isWatching()) this.recorder.start();
 		}
 		// Other states (RUNNING mid-run, FINISHED, DISABLED/practice) are left alone so the timer keeps
 		// running through savestate practice.
 	}
 
 	private reset(): void {
-		// New level: forget the in-memory creation map and mark it as needing a reload. The map name may
+		// New level: forget the savestates' snapshots and mark it as needing a reload. The map name may
 		// not be ready this exact frame, so ensureLoaded() reloads here if it can, else lazily on the first
 		// savestate event (savestates persist per-map in their own .msav, so on re-entering a map its
 		// savestates come back - we restore the spliced time + jump count each was created at).
 		if (DEBUG) $.Msg(`[SegmentTimer] reset() mapName="${MapCacheAPI.GetMapName()}"`);
-		this.creation = new Map();
+		this.slots.restore([]);
+		this.slots.count = 0;
+		this.recorder.clear();
 		this.loadedForMap = null;
 		this.ensureLoaded();
-		this.saveStateCount = 0;
 		this.segFrozen = false;
 		this.loadTarget = null;
 		this.segment.resetPaused();
@@ -335,11 +349,12 @@ class SegmentTimerHandler {
 		return `segment-timer.creation.${mapName}`;
 	}
 
-	/** Load `creation` from storage the first time the map name becomes available for this level. */
+	/** Load `slots` from storage the first time the map name becomes available for this level. */
 	private ensureLoaded(): void {
 		const mapName = MapCacheAPI.GetMapName();
 		if (!mapName || this.loadedForMap === mapName) {
-			if (DEBUG) $.Msg(`[SegmentTimer] ensureLoaded skip (mapName="${mapName}", loadedFor="${this.loadedForMap}")`);
+			if (DEBUG)
+				$.Msg(`[SegmentTimer] ensureLoaded skip (mapName="${mapName}", loadedFor="${this.loadedForMap}")`);
 			return;
 		}
 		this.loadCreation(mapName);
@@ -354,7 +369,7 @@ class SegmentTimerHandler {
 			return;
 		}
 		const key = this.storageKeyFor(mapName);
-		const data = [...this.creation.entries()];
+		const data = this.slots.store();
 		$.persistentStorage.setItem(key, data);
 		if (DEBUG) $.Msg(`[SegmentTimer] saveCreation key=${key} data=${JSON.stringify(data)}`);
 	}
@@ -362,12 +377,9 @@ class SegmentTimerHandler {
 	/** Load the slot -> creation-snapshot map saved for `mapName` (empty if none). */
 	private loadCreation(mapName: string): void {
 		const key = this.storageKeyFor(mapName);
-		const stored = $.persistentStorage.getItem<[number, { time: number; jumps: number } | number][]>(key);
+		const stored = $.persistentStorage.getItem<StoredSnapshots>(key);
 		if (DEBUG) $.Msg(`[SegmentTimer] loadCreation key=${key} stored=${JSON.stringify(stored)}`);
-		// Back-compat: an earlier format stored just the time as a number.
-		this.creation = new Map(
-			(stored ?? []).map(([slot, v]) => [slot, typeof v === 'number' ? { time: v, jumps: 0 } : v])
-		);
+		this.slots.restore(stored ?? []);
 	}
 
 	private onJump(): void {
@@ -408,7 +420,7 @@ class SegmentTimerHandler {
 
 		// Drop splits now AHEAD of the spliced clock: a savestate load rewound the timer past them, so re-crossing
 		// re-captures the current attempt. (On a clean forward run this never fires - splits are always <= now.)
-		for (const [key, t] of [...this.splitTimes]) {
+		for (const [key, t] of this.splitTimes) {
 			if (t > now + SPLIT_PRUNE_EPS) {
 				this.splitTimes.delete(key);
 				changed = true;
@@ -417,9 +429,12 @@ class SegmentTimerHandler {
 
 		// Entry edge-detection: capture the spliced time the first time (since reset/prune) each zone is entered.
 		const nowInside = new Set<string>();
+		this.zoneNow = ZONE_NONE;
 		for (const z of this.splitZones) {
 			if (!pointInRegion(state.pos, z.region)) continue;
 			nowInside.add(z.key);
+			if (this.zoneNow !== ZONE_END)
+				this.zoneNow = z.code === ZONE_END ? ZONE_END : Math.max(this.zoneNow, z.code);
 			if (!this.insideKeys.has(z.key) && !this.splitTimes.has(z.key)) {
 				this.splitTimes.set(z.key, now);
 				changed = true;
@@ -445,19 +460,31 @@ class SegmentTimerHandler {
 		if (!main?.zones) return;
 
 		const segments = main.zones.segments ?? [];
-		for (let si = 0; si < segments.length; si++) {
-			const checkpoints = segments[si].checkpoints ?? [];
-			for (let ci = 0; ci < checkpoints.length; ci++) {
+		for (const [si, segment] of segments.entries()) {
+			const checkpoints = segment.checkpoints ?? [];
+			for (const [ci, checkpoint] of checkpoints.entries()) {
 				if (si === 0 && ci === 0) continue; // overall start zone = reset anchor, not a split
 				const label = ci === 0 ? `S${si + 1}` : `S${si + 1}c${ci}`;
 				const order = si * 1000 + ci;
-				for (const region of checkpoints[ci].regions ?? []) {
-					this.splitZones.push({ key: `${si}:${ci}`, label, order, region });
+				for (const region of checkpoint.regions ?? []) {
+					this.splitZones.push({
+						key: `${si}:${ci}`,
+						label,
+						order,
+						code: zoneCode(si + 1, ci + 1),
+						region
+					});
 				}
 			}
 		}
 		for (const region of main.zones.end?.regions ?? []) {
-			this.splitZones.push({ key: 'end', label: 'End', order: Number.MAX_SAFE_INTEGER, region });
+			this.splitZones.push({
+				key: 'end',
+				label: 'End',
+				order: Number.MAX_SAFE_INTEGER,
+				code: ZONE_END,
+				region
+			});
 		}
 	}
 
@@ -482,73 +509,90 @@ class SegmentTimerHandler {
 
 	private onSaveStateUpdate(count: number, current: number, usingMenu: boolean): void {
 		// The map name is reliably available by the time savestates load, so this is our safety net for
-		// restoring `creation` if reset()/ctor ran before the name was ready.
+		// restoring `slots` if reset()/ctor ran before the name was ready.
 		this.ensureLoaded();
 
 		if (DEBUG) {
 			$.Msg(
 				`[SegmentTimer] OnSaveStateUpdate count=${count} current=${current} usingMenu=${usingMenu} ` +
-					`(prevCount=${this.saveStateCount}, seg=${this.segment.value().toFixed(2)}, creationSize=${this.creation.size})`
+					`(prevCount=${this.slots.count}, seg=${this.segment.value().toFixed(2)})`
 			);
 		}
 
-		let changed = false;
-		if (count === 0) {
-			// NEVER persist an empty map here. count=0 fires for THREE indistinguishable reasons: the user
-			// clearing all savestates, level SHUTDOWN (prevCount>0), and a transient at level init
-			// (prevCount 0). Saving [] on shutdown was the wipe bug. So we never save; we only clear the
-			// in-memory map when we actually had savestates (real clear-all / shutdown) so a later recreate
-			// stores fresh - the init transient leaves the freshly restored `creation` alone. Stale storage
-			// (after a genuine clear-all) is harmless and gets overwritten by the next create/delete save.
-			this.segFrozen = false;
-			if (this.saveStateCount > 0) this.creation.clear();
-		} else if (count === this.saveStateCount + 1) {
-			// One savestate appeared at `current`. If we already have a stored snapshot for this slot
-			// (restored from storage), it's the disk-load re-announcing an existing savestate - keep the
-			// stored value. Otherwise it's a fresh create (mouse5) - snapshot the spliced time + jumps now.
-			if (!this.creation.has(current)) {
-				this.creation.set(current, { time: this.segment.value(), jumps: this.splicedJumps });
-				changed = true;
-			}
-		} else if (count > this.saveStateCount) {
-			// Bulk jump (e.g. multiple savestates loaded from disk on map start). Adopt the count, store
-			// nothing - the snapshots were already restored from storage.
-		} else if (count < this.saveStateCount) {
-			// One or more removed. Drop now-out-of-range slots (positional-only info).
-			for (const k of [...this.creation.keys()]) if (k >= count) this.creation.delete(k);
-			changed = true;
-		} else if (usingMenu) {
-			// Same count + usingMenu => teleported to (loaded) savestate `current` (mouse4).
-			this.onSaveStateLoad(current);
-		}
+		const change = this.slots.update(count, current, this.segment.value() === 0, () => ({
+			time: this.segment.value(),
+			jumps: this.splicedJumps,
+			pos: readPlayerState()?.pos.slice(),
+			take: this.recorder.mark()
+		}));
 
-		this.saveStateCount = count;
-		if (changed) this.saveCreation();
+		// NEVER persist after count=0. It fires for THREE indistinguishable reasons: the user clearing all savestates,
+		// level SHUTDOWN, and a transient at level init. Saving [] on shutdown wiped the storage. Stale storage after a
+		// genuine clear-all is overwritten by the next create.
+		if (change === 'cleared') {
+			this.segFrozen = false;
+			this.loadTarget = null;
+		} else {
+			if (change === 'created' || change === 'removed') this.saveCreation();
+			// Teleported to savestate `current` (mouse4), or it changed while held at one. Only the target is set here:
+			// the freeze/resume itself is driven by the live movetype in update(), NOT by these events. A single
+			// +mom_savestate_load hold fires this TWICE (press + release) with different movetype and inconsistent order,
+			// so deciding freeze here was the "sometimes freezes, sometimes not" bug.
+			if (usingMenu || this.segFrozen) this.findLoadTarget();
+		}
 		this.updateSlotLabel(count === 0 ? 0 : current + 1, count);
 	}
 
-	private onSaveStateLoad(current: number): void {
-		// Only RECORD which slot's snapshot the timer should park at. The freeze/resume itself is driven by
-		// the live player movetype in update() - NOT by these events: a single +mom_savestate_load hold fires
-		// this TWICE (press + release) with different movetype and inconsistent order, so deciding freeze
-		// here was the "sometimes freezes, sometimes not" bug.
-		const created = this.creation.get(current);
-		this.loadTarget = { time: created?.time ?? 0, jumps: created?.jumps ?? 0 };
-		// If already parked (e.g. switching savestates while held), snap the display to the new slot now.
-		if (this.segFrozen) {
-			this.segment.setValue(this.loadTarget.time);
-			this.splicedJumps = this.loadTarget.jumps;
-			this.segment.pause();
-		}
-		if (DEBUG) {
-			$.Msg(
-				`[SegmentTimer] load slot ${current} -> ${JSON.stringify(created ?? 'NONE')} move=${MomentumMovementAPI.GetMoveType()}`
-			);
-		}
+	/** Set the savestate the timer parks at, and if it's parked already, go to it now. */
+	private findLoadTarget(): void {
+		const pos = this.segFrozen ? (readPlayerState()?.pos ?? null) : null;
+		const target = this.slots.find(pos) ?? null;
+		if (this.loadTarget && target === this.loadTarget) return;
+		// One the timer knows nothing of (from before it was there): 0
+		if (!target && this.loadTarget && this.loadTarget.time === 0 && !this.loadTarget.take) return;
+		this.loadTarget = target ?? { time: 0, jumps: 0 };
+		if (this.segFrozen) this.park();
+		if (DEBUG) $.Msg(`[SegmentTimer] load target ${this.loadTarget.time.toFixed(2)}`);
+	}
+
+	private park(): void {
+		this.recorder.rewind(this.loadTarget!.take);
+		this.segment.setValue(this.loadTarget!.time);
+		this.splicedJumps = this.loadTarget!.jumps;
+		this.segment.pause();
 	}
 
 	private updateSlotLabel(current: number, count: number): void {
 		this.panels.root.SetDialogVariable('ss_label', count > 0 ? `SS ${current}/${count}` : '');
+	}
+
+	/** Whether the player is watching a replay or somebody else, so the timer events and movement aren't theirs. */
+	private isWatching(): boolean {
+		return (
+			(MomentumReplayAPI.GetReplayState() as number) !== REPLAY_NONE ||
+			MomentumMovementAPI.GetMoveType() === MOVETYPE_OBSERVER
+		);
+	}
+
+	/** Feed the replay recording. Needs the position bridge, like the zone splits. */
+	private record(parked: boolean): void {
+		if (parked) return this.recorder.pause();
+		// Can't be continued afterwards: the player is somewhere else until they load a savestate or restart
+		if (this.isWatching()) return this.recorder.stop();
+		const state = readPlayerState();
+		if (!state || Math.abs(this.now() - state.time) > 0.25) return;
+
+		const vel = MomentumPlayerAPI.GetVelocity();
+		this.recorder.sample(state.time, MomentumMovementAPI.GetTickInterval(), {
+			pos: state.pos,
+			vel: [vel.x, vel.y, vel.z],
+			pitch: state.ang[0],
+			yaw: state.ang[1],
+			ground: (MomentumMovementAPI.GetMoveHudData()?.moveStatus as number) === MOVESTATUS_WALK,
+			ducked: MomentumPlayerAPI.IsDucking(),
+			buttons: MomentumInputAPI.GetButtons().physicalButtons,
+			zone: this.zoneNow
+		});
 	}
 
 	private update(): void {
@@ -561,11 +605,12 @@ class SegmentTimerHandler {
 		// Gated on loadTarget so an unrelated NONE (e.g. at spawn) before any savestate can't freeze us.
 		const parked = MomentumMovementAPI.GetMoveType() === MOVETYPE_NONE;
 		if (parked && !this.segFrozen && this.loadTarget) {
-			this.segment.setValue(this.loadTarget.time);
-			this.splicedJumps = this.loadTarget.jumps;
-			this.segment.pause();
+			this.park();
 			this.segFrozen = true;
 			if (DEBUG) $.Msg('[SegmentTimer] freeze (movetype NONE)');
+		} else if (parked && this.segFrozen) {
+			// The slot can be wrong, or the position a frame late: keep checking it against where the player is
+			this.findLoadTarget();
 		} else if (!parked && this.segFrozen) {
 			this.segment.start();
 			this.segFrozen = false;
@@ -573,6 +618,15 @@ class SegmentTimerHandler {
 		}
 
 		this.checkZoneSplits();
+		if (!this.recordFailed) {
+			try {
+				this.record(parked);
+			} catch (e) {
+				// Never let the recording stop the timer
+				this.recordFailed = true;
+				$.Warning(`[SegmentTimer] replay recording stopped: ${String(e)}`);
+			}
+		}
 
 		this.panels.root.SetDialogVariableFloat('segtime', this.segment.value());
 		$.Schedule(0, () => this.update());

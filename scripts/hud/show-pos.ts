@@ -15,7 +15,8 @@ class HudShowPosHandler {
 	constructor() {
 		// Same convar-gate trick as the strafe-sync panel (§6c): make C++ actually populate origin/angle.
 		// Survives panorama_reload (ctor re-runs). Set once at HUD load.
-		GameInterfaceAPI.ConsoleCommand('cl_showpos 1');
+		// 2 = the player's origin (feet). 1 is the camera, an eye height above it, which is wrong for zones and replays.
+		GameInterfaceAPI.ConsoleCommand('cl_showpos 2');
 
 		registerHUDCustomizerComponent(this.cp, {
 			name: $.Localize('#Customizer_Show_Pos_Name'),
@@ -75,7 +76,7 @@ class HudShowPosHandler {
 	}
 
 	/**
-	 * Read the two position/angle labels and publish the parsed values to the cross-context global each frame.
+	 * Read the position label and publish it with the view angles to the cross-context global each frame.
 	 * A plain HUD panel doesn't get HudProcessInput, so drive this with a self-scheduled loop. The labels only
 	 * hold real numbers once the panel is populated (cl_showpos on + the Pos/Ang component enabled in the
 	 * customizer); until then parseShowPosVec returns null and we publish nothing.
@@ -86,8 +87,14 @@ class HudShowPosHandler {
 		const labels = this.cp.FindChildrenWithClassTraverse<Label>('showpos-entry__label');
 		if (labels.length >= 2) {
 			const pos = parseShowPosVec(labels[0].text); // "Pos: x y z"
-			const ang = parseShowPosVec(labels[1].text); // "Ang: pitch yaw roll"
-			if (pos) publishPlayerState({ pos, ang: ang ?? [0, 0, 0], time: MomentumMovementAPI.GetCurrentTime() });
+			// Not from the Ang label: with cl_showpos 2 it may show the body's angles, which have no pitch
+			const ang = MomentumPlayerAPI.GetAngles();
+			if (pos)
+				publishPlayerState({
+					pos,
+					ang: [ang.x, ang.y, ang.z],
+					time: MomentumMovementAPI.GetCurrentTime()
+				});
 		}
 
 		$.Schedule(0, () => this.publishLoop());

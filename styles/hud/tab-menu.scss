@@ -137,6 +137,34 @@
 		}
 	}
 
+	// Custom: watch a replay of the Segment Timer's run
+	&__segment-replay {
+		horizontal-align: right;
+		vertical-align: center;
+		margin-right: 40px;
+		flow-children: right;
+		background-color: rgba(0, 0, 0, 0.6);
+		border: 1px solid rgba(255, 255, 255, 0.08);
+		border-radius: 2px;
+		padding: 12px 20px;
+
+		&.hide {
+			visibility: collapse;
+		}
+	}
+
+	&__segment-replay-status {
+		vertical-align: center;
+		margin-right: 20px;
+		max-width: 420px;
+		font-size: 16px;
+		color: rgba(255, 255, 255, 0.9);
+	}
+
+	&__segment-replay-button {
+		vertical-align: center;
+	}
+
 	&__beta-info-label {
 		vertical-align: center;
 		margin-right: 20px;

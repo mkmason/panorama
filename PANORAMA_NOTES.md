@@ -792,7 +792,7 @@ dialog variables each frame when `cl_showpos 1`, and a `Label`'s `.text` getter 
   on the **cross‑context global** `UiToolkitAPI.GetGlobalObject()` (the same shared object the HUD customizer uses
   to expose its handler across contexts — a value written in one panel's JS context is visible in all others).
   `parseShowPosVec()` pulls the 3 numbers out of a `"Pos: x y z"` label string.
-- `hud/show-pos.ts` — forces `cl_showpos 1` in the ctor, then a self‑scheduled loop reads the two
+- `hud/show-pos.ts` — forces `cl_showpos 2` in the ctor, then a self‑scheduled loop reads the two
   `.showpos-entry__label` texts (`FindChildrenWithClassTraverse`), parses them, and `publishPlayerState()`s each
   frame. It's the **only JS context with access to those labels** (they live in the C++ panel's own layout), which
   is why the reader lives here and hands off via the global rather than every consumer reading the labels directly.
@@ -801,9 +801,9 @@ dialog variables each frame when `cl_showpos 1`, and a `Label`'s `.text` getter 
   updates even when the timer is DISABLED — the thing majorNum couldn't do). Both share `common/zone-geometry.ts`
   `pointInRegion`.
 - **Requirements / caveats:** the Pos/Ang component must be **enabled in the customizer** (labels don't exist when
-  it's disabled → `readPlayerState()` returns null) and `cl_showpos` must be `1` (forced here). Forcing the convar
+  it's disabled → `readPlayerState()` returns null) and `cl_showpos` must be on (forced to `2` here). Forcing the convar
   shows the on‑screen readout — hide it by setting the component's **font color alpha to 0** (data still flows).
-  Position is the player **origin (feet)**, 2‑dp; fine against zone `bottom`/`height` ranges. `time` lets a
+  Position is the player **origin (feet)** because `show-pos.ts` sets `cl_showpos 2` (`1` is the camera, an eye height higher), 2‑dp; fine against zone `bottom`/`height` ranges. `time` lets a
   consumer detect a stale/paused feed.
 
 ### 6i. Stats page persistence & cheaper refresh (BUILT — `stats.ts`)
@@ -978,7 +978,7 @@ panorama/
   scripts/common/{hud-customizer,buttons,leaderboard,maps}.ts
   scripts/common/player-state.ts       (player position/angle bridge via cl_showpos — §6l; consumed by zone-debug + segment-timer)
   scripts/common/zone-geometry.ts      (shared pointInRegion / COORD_MAX — §6j/§6k)
-  scripts/hud/show-pos.ts              (forces cl_showpos 1 + publishes player pos to the global — §6l)
+  scripts/hud/show-pos.ts              (forces cl_showpos 2 + publishes player pos to the global — §6l)
   scripts/common/web/enums/*        (Gamemode, Style, LeaderboardType, TrackType, MapStatus, …)
   scripts/types-mom/{apis,panels}.d.ts   (in-game API + panel types)
   scripts/types/shared/panels.d.ts       (UICanvas, base panel props)
@@ -992,3 +992,41 @@ momentum/panorama/domain_whitelist.kv3    (web request allowlist — startup onl
 ```
 > Note: the web‑request whitelist that matters is `custom/panoDev/panorama/domain_whitelist.kv3` (the
 > override copy) — it already lists `api.momentum-mod.org`.
+
+### 6n. Segment replays (BUILT — `common/segment-recording.ts` + `common/segment-replay.ts`)
+
+Watch a run stitched together with savestates. The Segment Timer (§6k) records movement from the player-state bridge
+(§6l, so Pos/Ang must be enabled); the tab menu's "Watch segment replay" button exports and plays it.
+
+- `segment-recording.ts` has no engine calls. A recording is a chain of immutable takes: creating a savestate closes
+  one, loading a savestate continues from the take it closed. Takes aren't persisted, so loading a savestate from an
+  earlier session starts a _partial_ recording there.
+- `segment-savestates.ts` (tested outside the game, no engine calls) keeps each savestate's time, jumps, position and
+  take. Slots move when a savestate is removed or put in between, so while the player is held at one their position
+  decides which it is. It replaced the `creation` map described in §6k.
+- `tools/segment-replay/mtv.ts` has moved on from the copy in Displacement-Map-GUI: lists of 16 or more new entities go
+  on inside a byte, and the next frame is found by the player's position following from their speed. About 8 in 10 bhop
+  maps with a replay here can be built on (245 of 300). A recording that fails is kept as
+  `momtv/pano_segments/last-failed.kv3`.
+- `segment-replay.ts` saves the recording with `HudCustomizer.saveLayout` as `cfg/hud/segrec_export.kv3`. A helper
+  outside the game writes the `.mtv` and answers in `segrec_status.kv3`, then `mom_tv_replay_watch` plays it.
+- Helper: `npm run segment-replay` (`tools/segment-replay/`; tests: `npm run segment-replay:test`). It builds on a real
+  main-track replay of the same map. A finished run goes to the map's saved replays,
+  `momtv/local/<map>/<account>-<map>-<unix s>-main-<time>.mtv` (no style in the name: only written ones lack it now),
+  one with a part missing to `momtv/pano_segments`. For watching only, but on maps with no online data the game takes
+  personal bests from that folder, so it can count as one there.
+- No replay of the map that can be used: the helper takes a plain main-track replay of another map, same gamemode (only
+  the player, view model, pistol, knife, timer and zone regions in it), and puts the map's name and `.bsp` checksum in
+  the header. The defaults of the weapons and view model are the same bytes on every map compared, so model numbers are
+  not the map's. It takes one with the run's own stages and checkpoints (`1.2 1.3`) if there is one, else one with none:
+  that has no splits. It still holds the zone regions of the map it came from. Seen in the game on bhop_forget: plays
+  fine.
+- A frame's number of properties is a short number, not 6 bits: the same below 16 (bhop_forget, tick 4040: 16).
+- The game reads `momtv/local/<map>` on map load only (seen in game), and no command or script function was found that
+  makes the leaderboard read it again (`RefreshLocalCompletions` only does the times of offline maps). So
+  `common/segment-saved.ts` keeps the replays made since then on the global object, and `leaderboards.ts` puts them
+  among its Saved Replays (watching only, no comparison or deleting) until the next map load. Confirmed in game.
+- `with-game.cmd` is for Steam's launch options (`"<path>\with-game.cmd" %command%`): it starts the helper minimized
+  with `--with-game`, which ends it some 6 s after `momentum.exe` has gone. A second helper ends at once (named pipe).
+- Confirmed in game: `saveLayout` accepts data that isn't a HUD layout (15.5 s, 1672 samples). Longer runs untested
+  (~0.45 MB per minute).

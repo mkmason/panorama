@@ -53,6 +53,13 @@
                         </Panel>
                     </Button>
                 </Panel>
+                <!-- Custom: replay of the run stitched together with the Segment Timer (scripts/common/segment-replay.ts) -->
+                <Panel id="SegmentReplay" class="tab-menu-bottom__segment-replay hide">
+                    <Label id="SegmentReplayStatus" class="tab-menu-bottom__segment-replay-status" text="{s:segment_status}" />
+                    <Button id="SegmentReplayWatch" class="button button--blue tab-menu-bottom__segment-replay-button" onactivate="HudTabMenuHandler.watchSegmentReplay();">
+                        <Label class="button__text" text="Watch segment replay" />
+                    </Button>
+                </Panel>
                 <Label class="tab-menu-bottom__enable-cursor-tip" text="#HudTabMenu_EnableCursorTip" />
             </Panel>
         </Panel>

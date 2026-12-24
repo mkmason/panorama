@@ -16,7 +16,7 @@
  */
 
 export interface MomPlayerState {
-	/** World position [x, y, z] in units. */
+	/** World position [x, y, z] in units: the player's origin (feet), as cl_showpos is 2. */
 	pos: number[];
 	/** View angles [pitch, yaw, roll] in degrees. */
 	ang: number[];
