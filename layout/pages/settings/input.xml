@@ -137,6 +137,18 @@
 				<SettingsKeyBinder text="#Keybind_StartMark_Set" bind="mom_start_mark_set" tags="saveloc,savestate" />
 				<SettingsKeyBinder text="#Keybind_StartMark_Clear" bind="mom_start_mark_clear" tags="saveloc,savestate" />
 
+				<!-- Custom: scripts/common/segment-tas.ts. The commands are aliases made by the Segment Timer -->
+				<Label class="settings-group__subtitle" text="TAS Tools (Segment Timer)" />
+
+				<SettingsKeyBinder text="TAS mode on/off (turns on sv_cheats)" bind="pano_tas_toggle" tags="tas,segment,savestate" />
+				<SettingsKeyBinder text="Pause / resume" bind="pano_tas_pause" tags="tas,segment,savestate" />
+				<SettingsKeyBinder text="Rewind (hold)" bind="+pano_tas_rewind" tags="tas,segment,savestate" />
+				<SettingsKeyBinder text="Play forward (hold)" bind="+pano_tas_forward" tags="tas,segment,savestate" />
+				<SettingsKeyBinder text="One tick forward" bind="pano_tas_step" tags="tas,segment,savestate" />
+				<SettingsKeyBinder text="One tick back" bind="pano_tas_back" tags="tas,segment,savestate" />
+				<SettingsKeyBinder text="Decrease timescale" bind="pano_tas_slower" tags="tas,segment,savestate" />
+				<SettingsKeyBinder text="Increase timescale" bind="pano_tas_faster" tags="tas,segment,savestate" />
+
 				<Label class="settings-group__subtitle" text="#Common_Multiplayer" />
 
 				<SettingsKeyBinder text="#Keybind_ToggleTimes" bind="+showtimes" tags="leaderboard,tab,times" />

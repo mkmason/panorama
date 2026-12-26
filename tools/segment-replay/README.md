@@ -66,6 +66,36 @@ npm run segment-replay
 A finished run is also added to the map's **Saved Replays**. One that isn't finished, or whose start wasn't recorded,
 only goes to `momentum/momtv/pano_segments`.
 
+## TAS mode
+
+Tools to build a run bit by bit: slow motion, pausing, single ticks, and rewinding. It works without the helper; that is
+only needed to watch the result as a replay. The Segment Timer has to be on in the HUD customizer.
+
+Bind the keys under **Settings > Input > TAS Tools**, or in the console:
+
+```
+bind "KP_INS" "pano_tas_toggle"
+bind "KP_5" "pano_tas_pause"
+bind "KP_END" "pano_tas_back"
+bind "KP_PGDN" "pano_tas_step"
+bind "KP_LEFTARROW" "+pano_tas_rewind"
+bind "KP_RIGHTARROW" "+pano_tas_forward"
+bind "KP_MINUS" "pano_tas_slower"
+bind "KP_PLUS" "pano_tas_faster"
+```
+
+- **Toggle** turns on `sv_cheats` and ends your run, so it can never count. Turning it off puts everything back.
+- **Pause** stops time. Aim and hold the keys you want, then **step** to play one tick with them, or pause again to go on.
+- **Back** goes back one tick. **Rewind** goes back for as long as you hold it, faster after a while; **forward** plays
+  what you rewound again. Then pause (or step) to play on from there, which replaces what came after it.
+- To play on by itself as soon as you let go of rewind or forward, turn on **TAS: Resume After Rewinding** in the Segment
+  Timer's settings in the HUD customizer. Back and step still leave time stopped.
+- **Decrease** and **increase timescale** (`pano_tas_slower`, `pano_tas_faster`) go from 1x down to 0.05x, also for rewinding.
+- Savestates work as usual, but only load one while time isn't stopped.
+
+Rewinding puts back your position, speed, angles and ducking. It doesn't put back moving parts of the map, or what a
+trigger did to you (gravity, filters).
+
 ## Good to know
 
 - The replays are for watching only and can't be submitted.

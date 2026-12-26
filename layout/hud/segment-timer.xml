@@ -14,6 +14,12 @@
 	<Panel class="segmenttimer-root" hittest="false" hittestchildren="false">
 		<Panel id="SegmentTimer" class="segmenttimer">
 			<Label id="SegmentTimerSegment" class="segmenttimer__segment" text="{g:time:segtime}" />
+			<Panel id="SegmentTimerTas" class="segmenttimer__tas">
+				<Label class="segmenttimer__tas-status" text="{s:tas_status}" />
+				<Panel class="segmenttimer__tas-bar">
+					<Panel id="SegmentTimerTasProgress" class="segmenttimer__tas-progress" />
+				</Panel>
+			</Panel>
 			<Label id="SegmentTimerSlot" class="segmenttimer__slot" text="{s:ss_label}" />
 			<Label id="SegmentTimerSplits" class="segmenttimer__splits" text="{s:splits}" />
 			<Label id="SegmentTimerLog" class="segmenttimer__log" text="{s:jump_log}" />

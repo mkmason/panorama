@@ -8,6 +8,7 @@ import { pointInRegion } from 'common/zone-geometry';
 import { SegmentRecorder, ZONE_END, ZONE_NONE, zoneCode } from 'common/segment-recording';
 import { SavestateSlots, Snapshot, StoredSnapshots } from 'common/segment-savestates';
 import { publishSegmentReplay } from 'common/segment-replay';
+import { SegmentTas } from 'common/segment-tas';
 
 /**
  * Segment Timer
@@ -49,6 +50,7 @@ const DEFAULT_JUMP_LOG_SIZE = 6;
 // applied, which is why the speedometer shows the exit speed). Any other movetype means they're playing
 // again, so that's what un-freezes the timer. MoveType.NONE = 0 (MomentumMovementAPI.MoveType).
 const MOVETYPE_NONE = 0;
+const MOVETYPE_NOCLIP = 8;
 const MOVETYPE_OBSERVER = 10;
 const REPLAY_NONE = 0; // MomentumReplayAPI.ReplayState.NONE
 const MOVESTATUS_WALK = 1; // MomentumMovementAPI.PlayerMoveStatus.WALK
@@ -128,6 +130,8 @@ class SegmentTimerHandler {
 		segment: $<Label>('#SegmentTimerSegment')!,
 		slot: $<Label>('#SegmentTimerSlot')!,
 		log: $<Label>('#SegmentTimerLog')!,
+		tas: $<Panel>('#SegmentTimerTas')!,
+		tasProgress: $<Panel>('#SegmentTimerTasProgress')!,
 		splits: $<Label>('#SegmentTimerSplits')!
 	};
 
@@ -145,6 +149,34 @@ class SegmentTimerHandler {
 	private readonly recorder = new SegmentRecorder();
 	private zoneNow = ZONE_NONE;
 	private recordFailed = false;
+
+	// Pausing, stepping and rewinding with cheats on, see segment-tas.ts
+	private readonly tas = new SegmentTas(
+		{
+			command: (text) => GameInterfaceAPI.ConsoleCommand(text),
+			cvar: (name) => GameInterfaceAPI.GetSettingString(name),
+			clock: () => this.now(),
+			real: () => Date.now() / 1000,
+			tick: () => MomentumMovementAPI.GetTickInterval(),
+			pos: () => readPlayerState()?.pos ?? null,
+			noclip: () => (MomentumMovementAPI.GetMoveType() as number) === MOVETYPE_NOCLIP,
+			watching: () => this.isWatching()
+		},
+		{
+			recorder: this.recorder,
+			time: () => this.segment.value(),
+			hold: (time) => {
+				this.segment.pause();
+				this.segment.setValue(time);
+			},
+			release: () => this.afterRewind()
+		}
+	);
+	private stoppedTimer = false;
+	private idleFrom: number | null = null;
+
+	// Every jump of the run so far, for the count at a time that's gone back to
+	private jumps: { count: number; time: number }[] = [];
 
 	// Recent jumps: the spliced jump count + segment time captured at each of the last `jumpLogSize` jumps.
 	private jumpLog: { count: number; time: number }[] = [];
@@ -183,6 +215,7 @@ class SegmentTimerHandler {
 			dynamicStyles: {
 				font: fontStyle([
 					'.segmenttimer__segment',
+					'.segmenttimer__tas-status',
 					'.segmenttimer__slot',
 					'.segmenttimer__splits',
 					'.segmenttimer__log'
@@ -197,6 +230,7 @@ class SegmentTimerHandler {
 					],
 					targetPanel: [
 						'.segmenttimer__segment',
+						'.segmenttimer__tas-status',
 						'.segmenttimer__slot',
 						'.segmenttimer__splits',
 						'.segmenttimer__log'
@@ -214,6 +248,11 @@ class SegmentTimerHandler {
 					styleProperty: 'backgroundColor'
 				},
 				showSlot: visibilityStyle('.segmenttimer__slot', 'Show Savestate Slot'),
+				tasAutoResume: {
+					name: 'TAS: Resume After Rewinding',
+					type: CustomizerPropertyType.CHECKBOX,
+					callbackFunc: (_panel, value) => (this.tas.autoResume = !!value)
+				},
 
 				// --- Zone splits (collapsible group) ---
 				splitsGroup: {
@@ -268,30 +307,78 @@ class SegmentTimerHandler {
 	}
 
 	private onTimerState(): void {
+		if (this.tas.replaying) return; // being moved through a zone, not running through it
 		const { state, majorNum, minorNum } = MomentumTimerAPI.GetObservedTimerStatus();
 
 		if (state === Timer.TimerState.PRIMED) {
-			// In the start zone, armed but not started: sit frozen at 0.
-			this.segFrozen = false;
-			this.segment.resetPaused();
-			this.splicedJumps = 0;
-			this.clearLog();
-			this.resetSplits();
-			if (!this.isWatching()) this.recorder.stop();
+			this.primeRun();
 		} else if (state === Timer.TimerState.RUNNING && majorNum === 1 && minorNum === 1) {
-			// Run just started (left the start zone): begin from 0.
-			this.segFrozen = false;
-			this.segment.resetRunning();
-			this.splicedJumps = 0;
-			this.clearLog();
-			this.resetSplits();
-			if (!this.isWatching()) this.recorder.start();
+			this.startRun();
 		}
 		// Other states (RUNNING mid-run, FINISHED, DISABLED/practice) are left alone so the timer keeps
 		// running through savestate practice.
 	}
 
+	/** In the start zone, armed but not started: sit frozen at 0. */
+	private primeRun(): void {
+		this.segFrozen = false;
+		this.segment.resetPaused();
+		this.splicedJumps = 0;
+		this.clearLog();
+		this.resetSplits();
+		if (!this.isWatching()) this.recorder.stop();
+	}
+
+	/** Run just started (left the start zone): begin from 0. */
+	private startRun(): void {
+		this.segFrozen = false;
+		this.segment.resetRunning();
+		this.splicedJumps = 0;
+		this.clearLog();
+		this.resetSplits();
+		if (!this.isWatching()) this.recorder.start();
+	}
+
+	/** What the TAS mode needs of the game's timer, every frame. */
+	private checkTasTimer(): void {
+		if (!this.tas.on) {
+			this.idleFrom = null;
+			return;
+		}
+		const { state } = MomentumTimerAPI.GetObservedTimerStatus();
+		// It runs with cheats on too. Never let it finish with a time that was rewound: only its start is of use here
+		const running = state === Timer.TimerState.RUNNING;
+		if (running && !this.stoppedTimer) GameInterfaceAPI.ConsoleCommand('mom_stop_timer');
+		this.stoppedTimer = running;
+
+		// Away from the start zone without a run: like a savestate from before the recording. Not at once, as it's also
+		// like this for a moment on a restart
+		const idle =
+			state !== Timer.TimerState.PRIMED && !this.recorder.recording && !this.recorder.finished && !this.segFrozen;
+		if (!idle) this.idleFrom = null;
+		else if (this.idleFrom === null) this.idleFrom = Date.now();
+		else if (Date.now() - this.idleFrom > 300) {
+			this.recorder.rewind(null);
+			this.segment.start();
+		}
+	}
+
+	/** The TAS mode went back in time and play goes on from there. */
+	private afterRewind(): void {
+		this.dropJumpsAfter(this.segment.value());
+		this.segFrozen = false;
+		this.segment.start();
+	}
+
+	private dropJumpsAfter(time: number): void {
+		this.jumps = this.jumps.filter((jump) => jump.time <= time + 1e-3);
+		this.splicedJumps = this.jumps[this.jumps.length - 1]?.count ?? 0;
+		this.jumpLog = this.jumps.slice(-this.jumpLogSize);
+		this.updateLog();
+	}
+
 	private reset(): void {
+		this.tas.stop();
 		// New level: forget the savestates' snapshots and mark it as needing a reload. The map name may
 		// not be ready this exact frame, so ensureLoaded() reloads here if it can, else lazily on the first
 		// savestate event (savestates persist per-map in their own .msav, so on re-entering a map its
@@ -350,7 +437,9 @@ class SegmentTimerHandler {
 	}
 
 	private onJump(): void {
+		if (this.tas.replaying) return;
 		this.splicedJumps++;
+		this.jumps.push({ count: this.splicedJumps, time: this.segment.value() });
 		// Newest on the bottom: append, and drop the oldest off the top when over capacity.
 		this.jumpLog.push({ count: this.splicedJumps, time: this.segment.value() });
 		if (this.jumpLog.length > this.jumpLogSize) this.jumpLog.shift();
@@ -359,6 +448,7 @@ class SegmentTimerHandler {
 
 	private clearLog(): void {
 		this.jumpLog = [];
+		this.jumps = [];
 		this.updateLog();
 	}
 
@@ -486,12 +576,16 @@ class SegmentTimerHandler {
 			);
 		}
 
-		const change = this.slots.update(count, current, this.segment.value() === 0, () => ({
-			time: this.segment.value(),
-			jumps: this.splicedJumps,
-			pos: readPlayerState()?.pos.slice(),
-			take: this.recorder.mark()
-		}));
+		if (usingMenu) this.tas.savestateLoaded();
+		const change = this.slots.update(count, current, this.segment.value() === 0, () => {
+			this.tas.commit();
+			return {
+				time: this.segment.value(),
+				jumps: this.splicedJumps,
+				pos: readPlayerState()?.pos.slice(),
+				take: this.recorder.mark()
+			};
+		});
 
 		// NEVER persist after count=0. It fires for THREE indistinguishable reasons: the user clearing all savestates,
 		// level SHUTDOWN, and a transient at level init. Saving [] on shutdown wiped the storage. Stale storage after a
@@ -526,6 +620,10 @@ class SegmentTimerHandler {
 		this.recorder.rewind(this.loadTarget!.take);
 		this.segment.setValue(this.loadTarget!.time);
 		this.splicedJumps = this.loadTarget!.jumps;
+		const { time, jumps } = this.loadTarget!;
+		this.jumps = this.jumps.filter((jump) => jump.time <= time + 1e-3);
+		// From an earlier session, whose jumps aren't known one by one
+		if ((this.jumps[this.jumps.length - 1]?.count ?? 0) !== jumps) this.jumps = [{ count: jumps, time }];
 		this.segment.pause();
 	}
 
@@ -562,8 +660,26 @@ class SegmentTimerHandler {
 		});
 	}
 
+	private updateTasStatus(): void {
+		const status = this.tas.status();
+		this.panels.tas.visible = status !== null;
+		if (!status) return;
+		this.panels.root.SetDialogVariable('tas_status', status.text);
+		this.panels.tasProgress.style.width = `${(status.progress * 100).toFixed(2)}%`;
+	}
+
 	private update(): void {
 		if (!this.panels.root?.IsValid()) return;
+
+		this.tas.update();
+		this.updateTasStatus();
+		this.checkTasTimer();
+		if (this.tas.replaying) {
+			this.recorder.pause();
+			this.panels.root.SetDialogVariableFloat('segtime', this.segment.value());
+			$.Schedule(0, () => this.update());
+			return;
+		}
 
 		// Freeze/resume tracks the LIVE player movetype: NONE = parked at a saveloc (held via
 		// +mom_savestate_load, or previewing in the savestate menu), anything else = playing. Driving it off

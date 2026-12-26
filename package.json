@@ -18,7 +18,7 @@
 		"get-credits": "tsx tools/get-credits.ts",
 		"fetch-web": "bash tools/fetch-web.sh",
 		"segment-replay": "tsx tools/segment-replay/main.ts",
-		"segment-replay:test": "tsx --test tools/segment-replay/segment-run.test.ts tools/segment-replay/base.test.ts tools/segment-replay/saved.test.ts tools/segment-replay/savestates.test.ts tools/segment-replay/mtv.test.ts"
+		"segment-replay:test": "tsx --test tools/segment-replay/segment-run.test.ts tools/segment-replay/base.test.ts tools/segment-replay/saved.test.ts tools/segment-replay/savestates.test.ts tools/segment-replay/tas.test.ts tools/segment-replay/mtv.test.ts"
 	},
 	"type": "module",
 	"author": "Momentum Team",

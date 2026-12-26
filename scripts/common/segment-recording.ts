@@ -74,6 +74,15 @@ export class SegmentRecorder {
 	/** The last recording that reached the end zone, kept until the next run starts */
 	finished: Take | null = null;
 
+	get recording(): boolean {
+		return this.active;
+	}
+
+	/** Seconds from the recording's start to the last sample */
+	get elapsed(): number {
+		return this.time;
+	}
+
 	/** A run starts: record from nothing. */
 	start() {
 		this.finished = null;

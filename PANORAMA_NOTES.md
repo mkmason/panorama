@@ -1052,3 +1052,25 @@ Watch a run stitched together with savestates. The Segment Timer (§6k) records 
   with `--with-game`, which ends it some 6 s after `momentum.exe` has gone. A second helper ends at once (named pipe).
 - Confirmed in game: `saveLayout` accepts data that isn't a HUD layout (15.5 s, 1672 samples). Longer runs untested
   (~0.45 MB per minute).
+
+### 6o. TAS mode of the Segment Timer (BUILT — `common/segment-tas.ts` + `common/segment-timeline.ts`)
+
+Pause, step, slow motion, rewind and play forward on the Segment Timer's recording (§6n), with cheats on. Keys and use:
+`tools/segment-replay/README.md`. `segment-tas.ts` gets the game passed in, so `tas.test.ts` can run it against a made-up
+one (`npm run segment-replay:test`). Found by trying it in the game (Dec 2026):
+
+- `setpos_exact x y z; setang_exact p y 0; ent_fire !self SetLocalVelocity "x y z"` puts the player anywhere with any
+  speed. Every frame, it's smooth playback; after it, the player flies on exactly as recorded. The inputs `SetVelocity`
+  and keyvalue `velocity` do nothing on players, `basevelocity` adds.
+- `setpos_exact` to where the player doesn't fit turns on noclip.
+- `host_timescale 0` does the same as 1. `0.0001` stands still, but server commands then wait for the next tick.
+  `setpause` does nothing.
+- Ticks are at multiples of `GetTickInterval()` on `GetCurrentTime()`. Stopping halfway between two is one tick per step
+  at 60 and at 500 fps.
+- Binds that reach Panorama: `setinfo <name> 0` makes a convar that `GetSettingString` reads, and aliases (also `+`/`-`
+  ones) can set it or count it up with `incrementvar`.
+- `+duck 999` / `-duck 999`: the number is the key, so it doesn't interfere with the player's own duck key.
+- The game's timer runs on with `sv_cheats 1` (PRIMED and RUNNING as usual), so the TAS mode stops it at every start.
+- A map started with `+map` on the command line has no zones until `MomentumTimerAPI.LoadZoneDefs(false)`.
+- Only the player is put back, not map entities. Not tried: playing a run from its inputs alone; aiming with the mouse
+  while time stands still is only known from the made-up game.

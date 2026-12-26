@@ -20,6 +20,34 @@
 		color: rgba(122, 238, 122, 1);
 	}
 
+	// TAS mode: what it's doing and where in the recording. Only there while it's on.
+	&__tas {
+		flow-children: down;
+		margin-bottom: 4px;
+	}
+
+	&__tas-status {
+		@include hud.text;
+		font-size: 18px;
+		font-weight: bold;
+		color: rgba(255, 196, 87, 1);
+	}
+
+	&__tas-bar {
+		width: 260px;
+		height: 4px;
+		margin-top: 2px;
+		border-radius: 2px;
+		background-color: rgba(0, 0, 0, 0.5);
+	}
+
+	&__tas-progress {
+		width: 100%;
+		height: 100%;
+		border-radius: 2px;
+		background-color: rgba(255, 196, 87, 1);
+	}
+
 	// Savestate slot indicator ("SS 2/3")
 	&__slot {
 		@include hud.text;
